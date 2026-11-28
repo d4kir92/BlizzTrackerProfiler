@@ -95,6 +95,19 @@ function BlizzTrackerProfiler:InitSettings()
         end
     })
 
+    if AddonCompartmentFrame and AddonCompartmentFrame.RegisterAddon then
+        btp_settings:AddCheckbox({
+            ["label"] = "LID_ADDONCOMPARTMENT",
+            ["search"] = "ADDONCOMPARTMENT",
+            ["added"] = ADDED,
+            ["value"] = BTPTAB["ADDONCOMPARTMENT"] ~= false,
+            ["func"] = function(value)
+                BTPTAB["ADDONCOMPARTMENT"] = value
+                BlizzTrackerProfiler:SetAddonCompartmentEnabled("BlizzTrackerProfiler", value)
+            end
+        })
+    end
+
     btp_settings:AddCategory({
         ["label"] = "LID_RECORDING",
         ["key"] = "RECORDING",
@@ -145,6 +158,7 @@ function BlizzTrackerProfiler:InitMinimapButton()
             BTPTAB["MMBTN"] = false
             BlizzTrackerProfiler:HideMMBtn("BlizzTrackerProfiler")
         end,
+        ["addoncompEnabled"] = BTPTAB["ADDONCOMPARTMENT"] ~= false,
         ["dbkey"] = "MMBTN"
     })
 

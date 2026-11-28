@@ -1,5 +1,6 @@
 -- zhCN Chinese Simplified 简体中文
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONCOMPARTMENT", "在小地图插件菜单中显示")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_BACKGROUND", "后台记录")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_BACKGROUND_TT", "窗口关闭时继续采样，打开时图表已有历史数据")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_CLEAR", "清空")

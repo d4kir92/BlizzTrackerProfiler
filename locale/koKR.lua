@@ -1,5 +1,6 @@
 -- koKR Korean 한국어
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONCOMPARTMENT", "미니맵 애드온 메뉴에 표시")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_BACKGROUND", "백그라운드 기록")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_BACKGROUND_TT", "창이 닫혀 있어도 계속 기록하여 열었을 때 그래프에 이미 기록이 있습니다")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_CLEAR", "초기화")

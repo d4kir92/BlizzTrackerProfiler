@@ -3,6 +3,9 @@ local LEFT = 52
 local BOTTOM = 16
 local TOP = 18
 local RIGHT = 8
+local LEGEND_WIDTH = 120
+local LEGEND_LINE = 13
+local LEGEND_SWATCH = 8
 local GRIDLINES = 4
 local XLABELS = 5
 local NICE = {1, 2, 2.5, 5, 10}
@@ -23,6 +26,59 @@ local function SetColor(texture, r, g, b, a)
     else
         texture:SetTexture(r, g, b, a or 1)
     end
+end
+
+function GraphMixin:GetLegendEntry(index)
+    local entry = self.legend[index]
+    if entry then return entry end
+    entry = {}
+    entry.swatch = self:CreateTexture(nil, "OVERLAY")
+    entry.swatch:SetSize(LEGEND_SWATCH, LEGEND_SWATCH)
+    entry.swatch:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(LEGEND_WIDTH + RIGHT - LEGEND_SWATCH - 4), -6 - (index - 1) * LEGEND_LINE)
+    entry.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    entry.text:SetPoint("LEFT", entry.swatch, "RIGHT", 4, 0)
+    entry.text:SetWidth(LEGEND_WIDTH - LEGEND_SWATCH - 8)
+    entry.text:SetJustifyH("LEFT")
+    entry.text:SetWordWrap(false)
+    self.legend[index] = entry
+
+    return entry
+end
+
+function GraphMixin:SetLegend(series, hint)
+    self.legendSeries = series
+    self.legendHintText = hint
+    local slots = math.max(1, math.floor((self:GetHeight() - 8) / LEGEND_LINE))
+    local count = #series
+    local shown = count > slots and slots - 1 or count
+    for i = 1, shown do
+        local entry = self:GetLegendEntry(i)
+        local s = series[i]
+        SetColor(entry.swatch, s.color[1], s.color[2], s.color[3], 1)
+        entry.swatch:Show()
+        entry.text:SetText(s.label)
+        entry.text:SetTextColor(s.color[1], s.color[2], s.color[3])
+        entry.text:Show()
+    end
+
+    local used = shown
+    if count > shown then
+        used = used + 1
+        local entry = self:GetLegendEntry(used)
+        entry.swatch:Hide()
+        entry.text:SetText("+" .. (count - shown))
+        entry.text:SetTextColor(0.6, 0.6, 0.6)
+        entry.text:Show()
+    end
+
+    for i = used + 1, #self.legend do
+        self.legend[i].swatch:Hide()
+        self.legend[i].text:Hide()
+    end
+
+    self.legendHint:ClearAllPoints()
+    self.legendHint:SetPoint("TOPRIGHT", self, "TOPRIGHT", -RIGHT, -8 - used * LEGEND_LINE)
+    self.legendHint:SetText(hint or "")
 end
 
 function GraphMixin:Acquire(poolName, factory)
@@ -286,7 +342,7 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     SetColor(g.bg, 0, 0, 0, 0.45)
     g.plot = CreateFrame("Frame", nil, g)
     g.plot:SetPoint("TOPLEFT", g, "TOPLEFT", LEFT, -TOP)
-    g.plot:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", -RIGHT, BOTTOM)
+    g.plot:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", -(LEGEND_WIDTH + RIGHT * 2), BOTTOM)
     g.plot:SetClipsChildren(true)
     g.ylabels = {}
     for i = 0, GRIDLINES do
@@ -306,12 +362,19 @@ function BlizzTrackerProfiler:CreateGraph(parent)
         g.xlabels[i] = g:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     end
 
-    g.legend = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    g.legend:SetPoint("TOPLEFT", g, "TOPLEFT", LEFT, -4)
-    g.legend:SetJustifyH("LEFT")
+    g.legend = {}
+    g.legendSep = g:CreateTexture(nil, "BACKGROUND", nil, 1)
+    SetColor(g.legendSep, 1, 1, 1, 0.1)
+    g.legendSep:SetWidth(1)
+    g.legendSep:SetPoint("TOPRIGHT", g, "TOPRIGHT", -(LEGEND_WIDTH + RIGHT), -4)
+    g.legendSep:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", -(LEGEND_WIDTH + RIGHT), 4)
+    g.legendHint = g:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    g.legendHint:SetWidth(LEGEND_WIDTH)
+    g.legendHint:SetJustifyH("LEFT")
+    g.legendHint:SetJustifyV("TOP")
     g.markerLegend = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    g.markerLegend:SetPoint("TOPRIGHT", g, "TOPRIGHT", -RIGHT, -4)
-    g.markerLegend:SetJustifyH("RIGHT")
+    g.markerLegend:SetPoint("TOPLEFT", g, "TOPLEFT", LEFT, -4)
+    g.markerLegend:SetJustifyH("LEFT")
     g.empty = g:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     g.empty:SetPoint("CENTER", g.plot, "CENTER", 0, 0)
     g.empty:SetText(BlizzTrackerProfiler:Trans("LID_COLLECTING"))
@@ -346,6 +409,7 @@ function BlizzTrackerProfiler:CreateGraph(parent)
                 end
             end
 
+            if sel.legendSeries then sel:SetLegend(sel.legendSeries, sel.legendHintText) end
             if sel.onResize then sel.onResize() end
         end
     )

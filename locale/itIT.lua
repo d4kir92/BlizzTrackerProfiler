@@ -1,5 +1,6 @@
 -- itIT Italian Italiano
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONCOMPARTMENT", "Mostra nel menu degli addon della minimappa")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_BACKGROUND", "Registra in background")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_BACKGROUND_TT", "Continua a campionare con la finestra chiusa, così il grafico ha già una cronologia all'apertura")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_CLEAR", "Svuota")

@@ -1,5 +1,6 @@
 -- frFR French Français
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONCOMPARTMENT", "Afficher dans le menu des extensions de la minicarte")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_BACKGROUND", "Enregistrer en arrière-plan")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_BACKGROUND_TT", "Continue l'échantillonnage fenêtre fermée, pour que le graphique ait déjà un historique à l'ouverture")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_CLEAR", "Effacer")

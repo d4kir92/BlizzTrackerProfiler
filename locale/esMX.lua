@@ -1,5 +1,6 @@
 -- esMX Spanish Mexico
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONCOMPARTMENT", "Mostrar en el menú de complementos del minimapa")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_BACKGROUND", "Grabar en segundo plano")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_BACKGROUND_TT", "Sigue tomando muestras con la ventana cerrada, para que la gráfica ya tenga historial al abrirla")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_CLEAR", "Borrar")

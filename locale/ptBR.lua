@@ -1,5 +1,6 @@
 -- ptBR Portuguese Português
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONCOMPARTMENT", "Mostrar no menu de addons do minimapa")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_BACKGROUND", "Gravar em segundo plano")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_BACKGROUND_TT", "Continua amostrando com a janela fechada, para que o gráfico já tenha histórico ao abrir")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_CLEAR", "Limpar")

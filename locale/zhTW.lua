@@ -1,5 +1,6 @@
 -- zhTW Chinese Traditional 繁體中文
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONCOMPARTMENT", "在小地圖插件選單中顯示")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_BACKGROUND", "背景記錄")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_BACKGROUND_TT", "視窗關閉時繼續取樣，開啟時圖表已有歷史資料")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_CLEAR", "清除")

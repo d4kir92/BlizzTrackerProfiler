@@ -1,5 +1,6 @@
 -- esES Spanish Español
 local _, BlizzTrackerProfiler = ...
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONCOMPARTMENT", "Mostrar en el menú de complementos del minimapa")
 BlizzTrackerProfiler:AddTrans("esES", "LID_BACKGROUND", "Grabar en segundo plano")
 BlizzTrackerProfiler:AddTrans("esES", "LID_BACKGROUND_TT", "Sigue tomando muestras con la ventana cerrada, para que el gráfico ya tenga historial al abrirla")
 BlizzTrackerProfiler:AddTrans("esES", "LID_CLEAR", "Borrar")

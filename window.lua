@@ -6,9 +6,10 @@ local GAP = 6
 local SWATCH = 10
 local DEFAULT_WIDTH = 900
 local DEFAULT_HEIGHT = 600
-local MAX_GRAPHED = 6
+local MAX_GRAPHED = 10
+local WHEEL_ROWS = 3
 local TOTAL_COLOR = {1, 0.82, 0}
-local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {1, 1, 0.4}}
+local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {0.3, 1, 0.85}, {1, 0.25, 0.25}, {0.9, 0.9, 0.9}, {0.4, 0.5, 1}, {0.8, 0.65, 0.4}}
 local COLUMNS = {
     {
         ["key"] = "name",
@@ -197,9 +198,14 @@ local function ToggleGraphed(name)
     if graphed[name] then
         graphed[name] = nil
     else
+        local addons = BlizzTrackerProfiler.Data.addons
         local used = {}
-        for _, idx in pairs(graphed) do
-            used[idx] = true
+        for other, idx in pairs(graphed) do
+            if addons[other] == nil then
+                graphed[other] = nil
+            else
+                used[idx] = true
+            end
         end
 
         for i = 1, MAX_GRAPHED do
@@ -243,7 +249,7 @@ local function BuildList()
 end
 
 local function LayoutColumns(widths)
-    local total = win.table:GetWidth() - 22
+    local total = win.table:GetWidth() - win.scrollGutter
     local fixed = 0
     for _, column in ipairs(COLUMNS) do
         fixed = fixed + column.width
@@ -315,7 +321,7 @@ local function CreateRow(index)
     local row = CreateFrame("Button", nil, win.table)
     row:SetHeight(ROW_HEIGHT)
     row:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT - (index - 1) * ROW_HEIGHT)
-    row:SetPoint("RIGHT", win.table, "RIGHT", -22, 0)
+    row:SetPoint("RIGHT", win.table, "RIGHT", -win.scrollGutter, 0)
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints(row)
     SetColor(row.stripe, 1, 1, 1, index % 2 == 0 and 0.04 or 0)
@@ -347,6 +353,25 @@ local function CreateRow(index)
     return row
 end
 
+local function SyncScroll(total, visible)
+    if win.rowBar == nil then
+        FauxScrollFrame_Update(win.rowScroll, total, visible, ROW_HEIGHT)
+
+        return FauxScrollFrame_GetOffset(win.rowScroll)
+    end
+
+    local maxOffset = math.max(0, total - visible)
+    win.rowOffset = math.max(0, math.min(win.rowOffset or 0, maxOffset))
+    win.syncing = true
+    win.rowBar:SetVisibleExtentPercentage(total > 0 and math.min(1, visible / total) or 1)
+    win.rowBar:SetPanExtentPercentage(maxOffset > 0 and 1 / maxOffset or 1)
+    win.rowBar:SetScrollPercentage(maxOffset > 0 and win.rowOffset / maxOffset or 0, true)
+    win.syncing = false
+    win.maxOffset = maxOffset
+
+    return win.rowOffset
+end
+
 local function UpdateRows()
     local visible = math.max(1, math.floor((win.table:GetHeight() - HEADER_HEIGHT) / ROW_HEIGHT))
     for i = #win.rows + 1, visible do
@@ -362,8 +387,7 @@ local function UpdateRows()
         button:SetSize(widths[i][2], HEADER_HEIGHT)
     end
 
-    FauxScrollFrame_Update(win.rowScroll, #list, visible, ROW_HEIGHT)
-    local offset = FauxScrollFrame_GetOffset(win.rowScroll)
+    local offset = SyncScroll(#list, visible)
     local profiler = BlizzTrackerProfiler:HasProfiler()
     for i, row in ipairs(win.rows) do
         local entry = list[offset + i]
@@ -427,7 +451,6 @@ local function UpdateGraph()
         )
     end
 
-    local legend = ""
     for name, idx in pairs(GetGraphed()) do
         local entry = data.addons[name]
         if entry then
@@ -443,16 +466,11 @@ local function UpdateGraph()
         end
     end
 
-    for _, s in ipairs(series) do
-        legend = legend .. format("|cff%02x%02x%02x%s|r   ", s.color[1] * 255, s.color[2] * 255, s.color[3] * 255, s.label)
-    end
-
-    if next(GetGraphed()) == nil then legend = legend .. "|cff888888" .. BlizzTrackerProfiler:Trans("LID_GRAPHHINT") .. "|r" end
-    win.graph.legend:SetText(legend)
+    win.graph:SetLegend(series, next(GetGraphed()) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
     local markers = ""
     for _, kind in ipairs({"COMBAT_START", "MAP_OPEN", "ENC_START", "LOADING"}) do
         local info = BlizzTrackerProfiler.EventKinds[kind]
-        if BlizzTrackerProfiler:Get("MK_" .. info.group) then markers = markers .. format("   |cff%02x%02x%02x%s|r", info.color[1] * 255, info.color[2] * 255, info.color[3] * 255, BlizzTrackerProfiler:Trans("LID_MK_" .. info.group)) end
+        if BlizzTrackerProfiler:Get("MK_" .. info.group) then markers = markers .. format("|cff%02x%02x%02x%s|r   ", info.color[1] * 255, info.color[2] * 255, info.color[3] * 255, BlizzTrackerProfiler:Trans("LID_MK_" .. info.group)) end
     end
 
     win.graph.markerLegend:SetText(markers)
@@ -504,6 +522,53 @@ local function AddToolbarButton(key, width, anchor, func)
     return button
 end
 
+local function HasModernScrollBar()
+    return ScrollBarMixin ~= nil and BlizzTrackerProfiler:CheckTemplates("MinimalScrollBar")
+end
+
+local function ScrollToTop()
+    if win.rowBar then
+        win.rowOffset = 0
+    else
+        FauxScrollFrame_OnVerticalScroll(win.rowScroll, 0, ROW_HEIGHT)
+    end
+end
+
+local function ScrollBy(rows)
+    win.rowOffset = math.max(0, math.min((win.rowOffset or 0) + rows, win.maxOffset or 0))
+    UpdateRows()
+end
+
+local function CreateRowScroll()
+    if HasModernScrollBar() then
+        win.rowOffset = 0
+        win.rowBar = CreateFrame("EventFrame", "BlizzTrackerProfilerScrollBar", win.table, "MinimalScrollBar")
+        win.rowBar:SetPoint("TOPRIGHT", win.table, "TOPRIGHT", -4, -HEADER_HEIGHT - 2)
+        win.rowBar:SetPoint("BOTTOMRIGHT", win.table, "BOTTOMRIGHT", -4, 2)
+        win.rowBar:RegisterCallback(
+            ScrollBarMixin.Event.OnScroll,
+            function(_, percentage)
+                if win.syncing then return end
+                local offset = math.floor(percentage * (win.maxOffset or 0) + 0.5)
+                if offset == win.rowOffset then return end
+                win.rowOffset = offset
+                UpdateRows()
+            end,
+            win
+        )
+
+        win.table:EnableMouseWheel(true)
+        win.table:SetScript("OnMouseWheel", function(_, delta) ScrollBy(-delta * WHEEL_ROWS) end)
+
+        return
+    end
+
+    win.rowScroll = CreateFrame("ScrollFrame", "BlizzTrackerProfilerScroll", win.table, "FauxScrollFrameTemplate")
+    win.rowScroll:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT)
+    win.rowScroll:SetPoint("BOTTOMRIGHT", win.table, "BOTTOMRIGHT", -22, 0)
+    win.rowScroll:SetScript("OnVerticalScroll", function(sel, offset) FauxScrollFrame_OnVerticalScroll(sel, offset, ROW_HEIGHT, UpdateRows) end)
+end
+
 local function CreateSearch()
     local search = nil
     if BlizzTrackerProfiler:CheckTemplates("SearchBoxTemplate") then
@@ -519,7 +584,7 @@ local function CreateSearch()
     search:HookScript(
         "OnTextChanged",
         function()
-            FauxScrollFrame_OnVerticalScroll(win.rowScroll, 0, ROW_HEIGHT)
+            ScrollToTop()
             BlizzTrackerProfiler:RefreshWindow()
         end
     )
@@ -533,7 +598,7 @@ end
 local function CreateHeaders()
     win.headerBar = CreateFrame("Frame", nil, win.table)
     win.headerBar:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, 0)
-    win.headerBar:SetPoint("TOPRIGHT", win.table, "TOPRIGHT", -22, 0)
+    win.headerBar:SetPoint("TOPRIGHT", win.table, "TOPRIGHT", -win.scrollGutter, 0)
     win.headerBar:SetHeight(HEADER_HEIGHT)
     local bg = win.headerBar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(win.headerBar)
@@ -644,11 +709,9 @@ function BlizzTrackerProfiler:InitWindow()
     tableBg:SetAllPoints(win.table)
     SetColor(tableBg, 0, 0, 0, 0.3)
     win.rows = {}
+    win.scrollGutter = HasModernScrollBar() and 14 or 22
     CreateHeaders()
-    win.rowScroll = CreateFrame("ScrollFrame", "BlizzTrackerProfilerScroll", win.table, "FauxScrollFrameTemplate")
-    win.rowScroll:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT)
-    win.rowScroll:SetPoint("BOTTOMRIGHT", win.table, "BOTTOMRIGHT", -22, 0)
-    win.rowScroll:SetScript("OnVerticalScroll", function(sel, offset) FauxScrollFrame_OnVerticalScroll(sel, offset, ROW_HEIGHT, UpdateRows) end)
+    CreateRowScroll()
     win.table:SetScript("OnSizeChanged", function() BlizzTrackerProfiler:RefreshWindow() end)
     win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.status:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", (win.leftInset or 4) + 8, 10)
