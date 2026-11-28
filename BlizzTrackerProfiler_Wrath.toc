@@ -1,0 +1,49 @@
+## Interface: 38002, 30403
+## Version: 0.1.0
+## Title: BlizzTrackerProfiler by |cff55d2ffD4KiR |T132115:16:16:0:0|t
+## Notes: Tracks CPU and memory of all addons with a timeline graph
+## Notes-deDE: Zeichnet CPU und Arbeitsspeicher aller Addons mit Zeitverlauf auf
+## Notes-esES: Registra la CPU y la memoria de todos los addons con un gráfico temporal
+## Notes-esMX: Registra la CPU y la memoria de todos los addons con un gráfico temporal
+## Notes-frFR: Suit le processeur et la mémoire de tous les addons avec un graphique temporel
+## Notes-itIT: Registra CPU e memoria di tutti gli addon con un grafico temporale
+## Notes-koKR: 모든 애드온의 CPU와 메모리를 시간 그래프로 추적합니다
+## Notes-ptBR: Registra CPU e memória de todos os addons com um gráfico temporal
+## Notes-ruRU: Отслеживает ЦП и память всех аддонов с графиком по времени
+## Notes-zhCN: 以时间图表追踪所有插件的CPU和内存
+## Notes-zhTW: 以時間圖表追蹤所有插件的CPU與記憶體
+## Author: D4KiR |T132115:16:16:0:0|t
+## Category: Development Tools
+## Category-deDE: Entwicklungstools
+## Category-esES: Herramientas de Desarrollo
+## Category-esMX: Herramientas de Desarrollo
+## Category-frFR: Outils de Développement
+## Category-itIT: Strumenti di sviluppo
+## Category-koKR: 개발 도구
+## Category-ptBR: Ferramentas de Desenvolvimento
+## Category-ruRU: Инструменты разработки
+## Category-zhCN: 开发工具
+## Category-zhTW: 開發工具
+## DefaultState: enabled
+## SavedVariables: BTPTAB
+## X-Curse-Project-ID: 1837947
+## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
+
+libs\D4Lib\D4Lib.xml
+
+locale\enUS.lua
+locale\deDE.lua
+locale\esES.lua
+locale\esMX.lua
+locale\frFR.lua
+locale\itIT.lua
+locale\koKR.lua
+locale\ptBR.lua
+locale\ruRU.lua
+locale\zhCN.lua
+locale\zhTW.lua
+
+core.lua
+graph.lua
+window.lua
+settings.lua

@@ -1,0 +1,663 @@
+local _, BlizzTrackerProfiler = ...
+local ROW_HEIGHT = 18
+local HEADER_HEIGHT = 20
+local TOOLBAR_HEIGHT = 26
+local GAP = 6
+local SWATCH = 10
+local DEFAULT_WIDTH = 900
+local DEFAULT_HEIGHT = 600
+local MAX_GRAPHED = 6
+local TOTAL_COLOR = {1, 0.82, 0}
+local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {1, 1, 0.4}}
+local COLUMNS = {
+    {
+        ["key"] = "name",
+        ["label"] = "LID_COL_NAME",
+        ["width"] = 0,
+        ["align"] = "LEFT"
+    },
+    {
+        ["key"] = "cpu",
+        ["label"] = "LID_COL_CPU",
+        ["tooltip"] = "LID_COL_CPU_TT",
+        ["width"] = 60,
+        ["format"] = "ms",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "share",
+        ["label"] = "LID_COL_SHARE",
+        ["tooltip"] = "LID_COL_SHARE_TT",
+        ["width"] = 58,
+        ["format"] = "pct",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "avg",
+        ["label"] = "LID_COL_AVG",
+        ["tooltip"] = "LID_COL_AVG_TT",
+        ["width"] = 60,
+        ["format"] = "ms",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "peak",
+        ["label"] = "LID_COL_PEAK",
+        ["tooltip"] = "LID_COL_PEAK_TT",
+        ["width"] = 64,
+        ["format"] = "ms",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "boss",
+        ["label"] = "LID_COL_BOSS",
+        ["tooltip"] = "LID_COL_BOSS_TT",
+        ["width"] = 60,
+        ["format"] = "ms",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "over5",
+        ["label"] = "LID_COL_OVER5",
+        ["tooltip"] = "LID_COL_OVER5_TT",
+        ["width"] = 54,
+        ["format"] = "int",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "over50",
+        ["label"] = "LID_COL_OVER50",
+        ["tooltip"] = "LID_COL_OVER50_TT",
+        ["width"] = 54,
+        ["format"] = "int",
+        ["cpu"] = true
+    },
+    {
+        ["key"] = "mem",
+        ["label"] = "LID_COL_MEM",
+        ["tooltip"] = "LID_COL_MEM_TT",
+        ["width"] = 72,
+        ["format"] = "mem"
+    },
+    {
+        ["key"] = "memPeak",
+        ["label"] = "LID_COL_MEMPEAK",
+        ["tooltip"] = "LID_COL_MEMPEAK_TT",
+        ["width"] = 72,
+        ["format"] = "mem"
+    },
+    {
+        ["key"] = "memRate",
+        ["label"] = "LID_COL_MEMRATE",
+        ["tooltip"] = "LID_COL_MEMRATE_TT",
+        ["width"] = 76,
+        ["format"] = "rate"
+    },
+}
+
+local win = nil
+local list = {}
+local function SetColor(texture, r, g, b, a)
+    if texture.SetColorTexture then
+        texture:SetColorTexture(r, g, b, a or 1)
+    else
+        texture:SetTexture(r, g, b, a or 1)
+    end
+end
+
+local function FormatMs(v)
+    if v == nil then return "-" end
+    if v >= 100 then return format("%.0f", v) end
+    if v >= 10 then return format("%.1f", v) end
+
+    return format("%.2f", v)
+end
+
+local function FormatMem(v)
+    if v == nil then return "-" end
+    if v >= 1048576 then return format("%.2f GB", v / 1048576) end
+    if v >= 1024 then return format("%.1f MB", v / 1024) end
+
+    return format("%.0f KB", v)
+end
+
+local function FormatRate(v)
+    if v == nil then return "-" end
+    if v >= 1024 then return format("%.1f MB/s", v / 1024) end
+
+    return format("%.1f KB/s", v)
+end
+
+local FORMATTERS = {
+    ["ms"] = FormatMs,
+    ["pct"] = function(v)
+        if v == nil then return "-" end
+
+        return format("%.1f%%", v)
+    end,
+    ["int"] = function(v)
+        if v == nil then return "-" end
+
+        return tostring(math.floor(v + 0.5))
+    end,
+    ["mem"] = FormatMem,
+    ["rate"] = FormatRate,
+}
+
+local function ValueColor(column, v)
+    if v == nil then return 0.5, 0.5, 0.5 end
+    local f = column.format
+    if f == "ms" then
+        if column.key == "peak" then
+            if v >= 50 then return 1, 0.3, 0.3 end
+            if v >= 10 then return 1, 0.8, 0.2 end
+
+            return 1, 1, 1
+        end
+
+        if v >= 2 then return 1, 0.3, 0.3 end
+        if v >= 0.5 then return 1, 0.8, 0.2 end
+        if v < 0.01 then return 0.6, 0.6, 0.6 end
+
+        return 1, 1, 1
+    elseif f == "pct" then
+        if v >= 25 then return 1, 0.3, 0.3 end
+        if v >= 10 then return 1, 0.8, 0.2 end
+    elseif f == "int" then
+        if v >= 1 and column.key == "over50" then return 1, 0.3, 0.3 end
+        if v >= 100 then return 1, 0.8, 0.2 end
+        if v < 1 then return 0.6, 0.6, 0.6 end
+    elseif f == "mem" then
+        if v >= 51200 then return 1, 0.3, 0.3 end
+        if v >= 10240 then return 1, 0.8, 0.2 end
+    elseif f == "rate" then
+        if v >= 100 then return 1, 0.3, 0.3 end
+        if v >= 10 then return 1, 0.8, 0.2 end
+        if v < 0.05 then return 0.6, 0.6, 0.6 end
+    end
+
+    return 1, 1, 1
+end
+
+local function GetGraphed()
+    BTPTAB["GRAPHED"] = BTPTAB["GRAPHED"] or {}
+
+    return BTPTAB["GRAPHED"]
+end
+
+local function GraphColor(name)
+    local idx = GetGraphed()[name]
+    if idx == nil then return nil end
+
+    return PALETTE[idx]
+end
+
+local function ToggleGraphed(name)
+    local graphed = GetGraphed()
+    if graphed[name] then
+        graphed[name] = nil
+    else
+        local used = {}
+        for _, idx in pairs(graphed) do
+            used[idx] = true
+        end
+
+        for i = 1, MAX_GRAPHED do
+            if not used[i] then
+                graphed[name] = i
+
+                return
+            end
+        end
+    end
+end
+
+local function BuildList()
+    local data = BlizzTrackerProfiler.Data
+    local filter = win and win.search and string.lower(strtrim(win.search:GetText() or "")) or ""
+    wipe(list)
+    for _, name in ipairs(data.order) do
+        local entry = data.addons[name]
+        if filter == "" or string.find(entry.plain, filter, 1, true) or string.find(string.lower(name), filter, 1, true) then tinsert(list, entry) end
+    end
+
+    local key = BlizzTrackerProfiler:Get("SORTKEY")
+    local asc = BlizzTrackerProfiler:Get("SORTASC")
+    table.sort(
+        list,
+        function(a, b)
+            if key == "name" then
+                if asc then return a.plain < b.plain end
+
+                return a.plain > b.plain
+            end
+
+            local va = a[key] or -1
+            local vb = b[key] or -1
+            if va == vb then return a.plain < b.plain end
+            if asc then return va < vb end
+
+            return va > vb
+        end
+    )
+end
+
+local function LayoutColumns(widths)
+    local total = win.table:GetWidth() - 22
+    local fixed = 0
+    for _, column in ipairs(COLUMNS) do
+        fixed = fixed + column.width
+    end
+
+    local x = 0
+    for i, column in ipairs(COLUMNS) do
+        local w = column.width
+        if w == 0 then w = math.max(80, total - fixed) end
+        widths[i] = {x, w}
+        x = x + w
+    end
+end
+
+local function PlaceCells(parent, cells, widths, inset)
+    for i, cell in ipairs(cells) do
+        cell:ClearAllPoints()
+        local x, w = widths[i][1], widths[i][2]
+        if i == 1 then
+            cell:SetPoint("LEFT", parent, "LEFT", x + inset, 0)
+            cell:SetWidth(w - inset - 4)
+        else
+            cell:SetPoint("LEFT", parent, "LEFT", x, 0)
+            cell:SetWidth(w - 4)
+        end
+    end
+end
+
+local function UpdateHeader()
+    local key = BlizzTrackerProfiler:Get("SORTKEY")
+    local asc = BlizzTrackerProfiler:Get("SORTASC")
+    for i, column in ipairs(COLUMNS) do
+        local button = win.headers[i]
+        local text = BlizzTrackerProfiler:Trans(column.label)
+        if column.key == key then
+            if asc then
+                text = text .. " |cffffd100+|r"
+            else
+                text = text .. " |cffffd100-|r"
+            end
+        end
+
+        button.Label:SetText(text)
+        button:SetAlpha((column.cpu and not BlizzTrackerProfiler:HasProfiler()) and 0.4 or 1)
+    end
+end
+
+local function ShowRowTooltip(row)
+    local entry = row.entry
+    if entry == nil then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(entry.title, 1, 1, 1)
+    if entry.title ~= entry.name then GameTooltip:AddLine(entry.name, 0.6, 0.6, 0.6) end
+    for i = 2, #COLUMNS do
+        local column = COLUMNS[i]
+        if not column.cpu or BlizzTrackerProfiler:HasProfiler() then
+            local v = entry[column.key]
+            local r, g, b = ValueColor(column, v)
+            GameTooltip:AddDoubleLine(BlizzTrackerProfiler:Trans(column.tooltip), FORMATTERS[column.format](v), 0.9, 0.82, 0.5, r, g, b)
+        end
+    end
+
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(BlizzTrackerProfiler:Trans("LID_ROWHINT"), 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
+local function CreateRow(index)
+    local row = CreateFrame("Button", nil, win.table)
+    row:SetHeight(ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT - (index - 1) * ROW_HEIGHT)
+    row:SetPoint("RIGHT", win.table, "RIGHT", -22, 0)
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints(row)
+    SetColor(row.stripe, 1, 1, 1, index % 2 == 0 and 0.04 or 0)
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row.swatch = row:CreateTexture(nil, "ARTWORK")
+    row.swatch:SetSize(SWATCH, SWATCH)
+    row.swatch:SetPoint("LEFT", row, "LEFT", 3, 0)
+    row.cells = {}
+    for i, column in ipairs(COLUMNS) do
+        local cell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cell:SetJustifyH(column.align or "RIGHT")
+        cell:SetWordWrap(false)
+        row.cells[i] = cell
+    end
+
+    row:RegisterForClicks("LeftButtonUp")
+    row:SetScript(
+        "OnClick",
+        function(sel)
+            if sel.entry == nil then return end
+            ToggleGraphed(sel.entry.name)
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+
+    row:SetScript("OnEnter", ShowRowTooltip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    return row
+end
+
+local function UpdateRows()
+    local visible = math.max(1, math.floor((win.table:GetHeight() - HEADER_HEIGHT) / ROW_HEIGHT))
+    for i = #win.rows + 1, visible do
+        win.rows[i] = CreateRow(i)
+    end
+
+    local widths = {}
+    LayoutColumns(widths)
+    PlaceCells(win.headerBar, win.headerLabels, widths, 6)
+    for i, button in ipairs(win.headers) do
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", win.headerBar, "TOPLEFT", widths[i][1], 0)
+        button:SetSize(widths[i][2], HEADER_HEIGHT)
+    end
+
+    FauxScrollFrame_Update(win.rowScroll, #list, visible, ROW_HEIGHT)
+    local offset = FauxScrollFrame_GetOffset(win.rowScroll)
+    local profiler = BlizzTrackerProfiler:HasProfiler()
+    for i, row in ipairs(win.rows) do
+        local entry = list[offset + i]
+        if i <= visible and entry then
+            row.entry = entry
+            PlaceCells(row, row.cells, widths, SWATCH + 6)
+            local color = GraphColor(entry.name)
+            if color then
+                SetColor(row.swatch, color[1], color[2], color[3], 1)
+            else
+                SetColor(row.swatch, 1, 1, 1, 0.1)
+            end
+
+            row.cells[1]:SetText(entry.title)
+            for c = 2, #COLUMNS do
+                local column = COLUMNS[c]
+                local v = entry[column.key]
+                if column.cpu and not profiler then v = nil end
+                row.cells[c]:SetText(FORMATTERS[column.format](v))
+                row.cells[c]:SetTextColor(ValueColor(column, v))
+            end
+
+            row:Show()
+            if GameTooltip:GetOwner() == row then ShowRowTooltip(row) end
+        else
+            row.entry = nil
+            row:Hide()
+        end
+    end
+end
+
+local function UpdateStatus()
+    local data = BlizzTrackerProfiler.Data
+    local text = ""
+    if BlizzTrackerProfiler:HasProfiler() then
+        local share = nil
+        if data.overall and data.app and data.app > 0 then share = data.overall / data.app * 100 end
+        text = BlizzTrackerProfiler:Trans("LID_STATUSCPU", nil, FormatMs(data.overall), share and format("%.1f%%", share) or "-", FormatMs(data.app))
+    else
+        text = "|cffff8080" .. BlizzTrackerProfiler:Trans("LID_NOPROFILER") .. "|r"
+    end
+
+    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSMEM", nil, FormatMem(data.memSum), FormatMem(data.lua))
+    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, #data.order)
+    if data.paused then text = text .. "   |cffff4040" .. BlizzTrackerProfiler:Trans("LID_PAUSED") .. "|r" end
+    win.status:SetText(text)
+end
+
+local function UpdateGraph()
+    local data = BlizzTrackerProfiler.Data
+    local mode = BlizzTrackerProfiler:Get("MODE")
+    local series = {}
+    if BlizzTrackerProfiler:Get("SHOWTOTAL") then
+        tinsert(
+            series,
+            {
+                ["label"] = BlizzTrackerProfiler:Trans("LID_TOTAL"),
+                ["color"] = TOTAL_COLOR,
+                ["values"] = mode == "CPU" and data.totalCpu or data.totalMem
+            }
+        )
+    end
+
+    local legend = ""
+    for name, idx in pairs(GetGraphed()) do
+        local entry = data.addons[name]
+        if entry then
+            local color = PALETTE[idx]
+            tinsert(
+                series,
+                {
+                    ["label"] = entry.title,
+                    ["color"] = color,
+                    ["values"] = mode == "CPU" and entry.hCpu or entry.hMem
+                }
+            )
+        end
+    end
+
+    for _, s in ipairs(series) do
+        legend = legend .. format("|cff%02x%02x%02x%s|r   ", s.color[1] * 255, s.color[2] * 255, s.color[3] * 255, s.label)
+    end
+
+    if next(GetGraphed()) == nil then legend = legend .. "|cff888888" .. BlizzTrackerProfiler:Trans("LID_GRAPHHINT") .. "|r" end
+    win.graph.legend:SetText(legend)
+    local markers = ""
+    for _, kind in ipairs({"COMBAT_START", "MAP_OPEN", "ENC_START", "LOADING"}) do
+        local info = BlizzTrackerProfiler.EventKinds[kind]
+        if BlizzTrackerProfiler:Get("MK_" .. info.group) then markers = markers .. format("   |cff%02x%02x%02x%s|r", info.color[1] * 255, info.color[2] * 255, info.color[3] * 255, BlizzTrackerProfiler:Trans("LID_MK_" .. info.group)) end
+    end
+
+    win.graph.markerLegend:SetText(markers)
+    if mode == "CPU" then
+        win.graph:Render(series, function(v) return FormatMs(v) .. " ms" end, 0.1)
+    else
+        win.graph:Render(series, FormatMem, 64)
+    end
+end
+
+function BlizzTrackerProfiler:IsWindowShown()
+    return win ~= nil and win:IsShown()
+end
+
+function BlizzTrackerProfiler:RefreshWindow()
+    if not BlizzTrackerProfiler:IsWindowShown() then return end
+    BuildList()
+    UpdateHeader()
+    UpdateRows()
+    UpdateStatus()
+    UpdateGraph()
+    win.pause:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler.Data.paused and "LID_RESUME" or "LID_PAUSE"))
+    win.mode:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler:Get("MODE") == "CPU" and "LID_MODECPU" or "LID_MODEMEM"))
+    win.total:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler:Get("SHOWTOTAL") and "LID_HIDETOTAL" or "LID_SHOWTOTAL"))
+end
+
+function BlizzTrackerProfiler:OnDataChanged()
+    BlizzTrackerProfiler:RefreshWindow()
+end
+
+function BlizzTrackerProfiler:ApplyGraphHeight()
+    if win == nil then return end
+    win.graph:SetHeight(BlizzTrackerProfiler:Get("GRAPHHEIGHT"))
+    BlizzTrackerProfiler:RefreshWindow()
+end
+
+local function AddToolbarButton(key, width, anchor, func)
+    local button = BlizzTrackerProfiler:CreateButton(nil, win.body)
+    button:SetSize(width, TOOLBAR_HEIGHT - 4)
+    if anchor then
+        button:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
+    else
+        button:SetPoint("TOPLEFT", win.body, "TOPLEFT", 0, -2)
+    end
+
+    button:SetText(BlizzTrackerProfiler:Trans(key))
+    button:SetScript("OnClick", func)
+
+    return button
+end
+
+local function CreateSearch()
+    local search = nil
+    if BlizzTrackerProfiler:CheckTemplates("SearchBoxTemplate") then
+        search = CreateFrame("EditBox", "BlizzTrackerProfilerSearch", win.body, "SearchBoxTemplate")
+    else
+        search = CreateFrame("EditBox", "BlizzTrackerProfilerSearch", win.body, "InputBoxTemplate")
+    end
+
+    search:SetSize(180, 20)
+    search:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", -4, -3)
+    search:SetAutoFocus(false)
+    if search.Instructions then search.Instructions:SetText(BlizzTrackerProfiler:Trans("LID_SEARCH")) end
+    search:HookScript(
+        "OnTextChanged",
+        function()
+            FauxScrollFrame_OnVerticalScroll(win.rowScroll, 0, ROW_HEIGHT)
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+
+    search:HookScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+    search:HookScript("OnEnterPressed", function(sel) sel:ClearFocus() end)
+
+    return search
+end
+
+local function CreateHeaders()
+    win.headerBar = CreateFrame("Frame", nil, win.table)
+    win.headerBar:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, 0)
+    win.headerBar:SetPoint("TOPRIGHT", win.table, "TOPRIGHT", -22, 0)
+    win.headerBar:SetHeight(HEADER_HEIGHT)
+    local bg = win.headerBar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(win.headerBar)
+    SetColor(bg, 1, 0.82, 0, 0.08)
+    win.headers = {}
+    win.headerLabels = {}
+    for i, column in ipairs(COLUMNS) do
+        local button = CreateFrame("Button", nil, win.headerBar)
+        button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        button.Label = win.headerBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        button.Label:SetJustifyH(column.align or "RIGHT")
+        button.Label:SetWordWrap(false)
+        win.headerLabels[i] = button.Label
+        button:SetScript(
+            "OnClick",
+            function()
+                if BlizzTrackerProfiler:Get("SORTKEY") == column.key then
+                    BlizzTrackerProfiler:Set("SORTASC", not BlizzTrackerProfiler:Get("SORTASC"))
+                else
+                    BlizzTrackerProfiler:Set("SORTKEY", column.key)
+                    BlizzTrackerProfiler:Set("SORTASC", column.key == "name")
+                end
+
+                BlizzTrackerProfiler:RefreshWindow()
+            end
+        )
+
+        button:SetScript(
+            "OnEnter",
+            function(sel)
+                if column.tooltip == nil then return end
+                GameTooltip:SetOwner(sel, "ANCHOR_TOP")
+                GameTooltip:SetText(BlizzTrackerProfiler:Trans(column.tooltip), 1, 1, 1, 1, true)
+                GameTooltip:Show()
+            end
+        )
+
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        win.headers[i] = button
+    end
+end
+
+function BlizzTrackerProfiler:InitWindow()
+    if win then return end
+    win = BlizzTrackerProfiler:CreateUIWindow({
+        ["name"] = "BlizzTrackerProfilerWindow",
+        ["pTab"] = {"CENTER"},
+        ["width"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWWIDTH", DEFAULT_WIDTH),
+        ["height"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWHEIGHT", DEFAULT_HEIGHT),
+        ["minWidth"] = 800,
+        ["minHeight"] = 420,
+        ["onResize"] = function(width, height)
+            BlizzTrackerProfiler:SV(BTPTAB, "WINDOWWIDTH", width)
+            BlizzTrackerProfiler:SV(BTPTAB, "WINDOWHEIGHT", height)
+        end,
+        ["title"] = format("|T%s:16:16:0:0|t BlizzTrackerProfiler v%s", BlizzTrackerProfiler:GetAddonIcon(), BlizzTrackerProfiler:GetVersion())
+    })
+
+    if win.scrollFrame then win.scrollFrame:Hide() end
+    if win.scrollBar then win.scrollBar:Hide() end
+    if win.scroll then win.scroll:Hide() end
+    win.body = CreateFrame("Frame", nil, win)
+    win.body:SetPoint("TOPLEFT", win, "TOPLEFT", (win.leftInset or 4) + 6, -30)
+    win.body:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 28)
+    win.pause = AddToolbarButton("LID_PAUSE", 84, nil, function() BlizzTrackerProfiler:SetPaused(not BlizzTrackerProfiler.Data.paused) end)
+    win.clear = AddToolbarButton("LID_CLEAR", 84, win.pause, function() BlizzTrackerProfiler:ClearHistory() end)
+    win.mode = AddToolbarButton(
+        "LID_MODECPU",
+        96,
+        win.clear,
+        function()
+            BlizzTrackerProfiler:Set("MODE", BlizzTrackerProfiler:Get("MODE") == "CPU" and "MEM" or "CPU")
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+
+    win.total = AddToolbarButton(
+        "LID_HIDETOTAL",
+        116,
+        win.mode,
+        function()
+            BlizzTrackerProfiler:Set("SHOWTOTAL", not BlizzTrackerProfiler:Get("SHOWTOTAL"))
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+
+    win.reset = AddToolbarButton(
+        "LID_CLEARGRAPH",
+        116,
+        win.total,
+        function()
+            BTPTAB["GRAPHED"] = {}
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+
+    win.settings = AddToolbarButton("LID_SETTINGS", 96, win.reset, function() BlizzTrackerProfiler:ToggleSettings() end)
+    win.search = CreateSearch()
+    win.graph = BlizzTrackerProfiler:CreateGraph(win.body)
+    win.graph:SetPoint("TOPLEFT", win.body, "TOPLEFT", 0, -(TOOLBAR_HEIGHT + GAP))
+    win.graph:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", 0, -(TOOLBAR_HEIGHT + GAP))
+    win.graph:SetHeight(BlizzTrackerProfiler:Get("GRAPHHEIGHT"))
+    win.graph.onResize = function() BlizzTrackerProfiler:RefreshWindow() end
+    win.table = CreateFrame("Frame", nil, win.body)
+    win.table:SetPoint("TOPLEFT", win.graph, "BOTTOMLEFT", 0, -GAP)
+    win.table:SetPoint("BOTTOMRIGHT", win.body, "BOTTOMRIGHT", 0, 0)
+    local tableBg = win.table:CreateTexture(nil, "BACKGROUND")
+    tableBg:SetAllPoints(win.table)
+    SetColor(tableBg, 0, 0, 0, 0.3)
+    win.rows = {}
+    CreateHeaders()
+    win.rowScroll = CreateFrame("ScrollFrame", "BlizzTrackerProfilerScroll", win.table, "FauxScrollFrameTemplate")
+    win.rowScroll:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT)
+    win.rowScroll:SetPoint("BOTTOMRIGHT", win.table, "BOTTOMRIGHT", -22, 0)
+    win.rowScroll:SetScript("OnVerticalScroll", function(sel, offset) FauxScrollFrame_OnVerticalScroll(sel, offset, ROW_HEIGHT, UpdateRows) end)
+    win.table:SetScript("OnSizeChanged", function() BlizzTrackerProfiler:RefreshWindow() end)
+    win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.status:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", (win.leftInset or 4) + 8, 10)
+    win.status:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -34, 10)
+    win.status:SetJustifyH("LEFT")
+    win:HookScript("OnShow", function() BlizzTrackerProfiler:RefreshWindow() end)
+end
+
+function BlizzTrackerProfiler:ToggleWindow()
+    BlizzTrackerProfiler:InitWindow()
+    win:Toggle()
+end
