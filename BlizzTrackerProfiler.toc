@@ -35,6 +35,7 @@
 ## DefaultState: enabled
 ## SavedVariables: BTPTAB
 ## X-Curse-Project-ID: 1837947
+## X-Wago-ID: RNL458No
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 
 libs\D4Lib\D4Lib.xml
