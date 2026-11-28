@@ -1,6 +1,15 @@
 -- ptBR Portuguese Português
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONCOMPARTMENT", "Mostrar no menu de addons do minimapa")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILER", "Profiler do addon")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERHINT", "Clique com o botão direito para iniciar, parar ou recarregar o profiler deste addon")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERRELOAD", "Iniciar profiler e recarregar a interface")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERREPORT", "Mostrar relatório")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERRUNNING", "em execução")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERSTART", "Iniciar profiler")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERSTOP", "Parar profiler e mostrar relatório")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERSTOPPED", "parado")
+BlizzTrackerProfiler:AddTrans("ptBR", "LID_ADDONPROFILERWINDOW", "Abrir janela do profiler")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_BACKGROUND", "Gravar em segundo plano")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_BACKGROUND_TT", "Continua amostrando com a janela fechada, para que o gráfico já tenha histórico ao abrir")
 BlizzTrackerProfiler:AddTrans("ptBR", "LID_CLEAR", "Limpar")

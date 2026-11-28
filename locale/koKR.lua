@@ -1,6 +1,15 @@
 -- koKR Korean 한국어
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONCOMPARTMENT", "미니맵 애드온 메뉴에 표시")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILER", "애드온 프로파일러")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERHINT", "우클릭하여 이 애드온의 프로파일러를 시작, 중지 또는 재시작")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERRELOAD", "프로파일러 시작 후 UI 재시작")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERREPORT", "보고서 표시")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERRUNNING", "실행 중")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERSTART", "프로파일러 시작")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERSTOP", "프로파일러 중지 후 보고서 표시")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERSTOPPED", "중지됨")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_ADDONPROFILERWINDOW", "프로파일러 창 열기")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_BACKGROUND", "백그라운드 기록")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_BACKGROUND_TT", "창이 닫혀 있어도 계속 기록하여 열었을 때 그래프에 이미 기록이 있습니다")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_CLEAR", "초기화")

@@ -1,6 +1,15 @@
 -- deDE German Deutsch
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONCOMPARTMENT", "Im Addon-Menü der Minikarte anzeigen")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILER", "Addon-Profiler")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERHINT", "Rechtsklick, um den Profiler dieses Addons zu starten, zu stoppen oder neu zu laden")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERRELOAD", "Profiler starten und UI neu laden")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERREPORT", "Report zeigen")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERRUNNING", "läuft")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERSTART", "Profiler starten")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERSTOP", "Profiler stoppen und Report zeigen")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERSTOPPED", "gestoppt")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_ADDONPROFILERWINDOW", "Profiler-Fenster öffnen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_BACKGROUND", "Im Hintergrund aufzeichnen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_BACKGROUND_TT", "Zeichnet weiter auf, während das Fenster geschlossen ist, damit der Graph beim Öffnen schon Verlauf hat")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_CLEAR", "Leeren")

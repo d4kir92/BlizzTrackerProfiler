@@ -1,6 +1,15 @@
 -- itIT Italian Italiano
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONCOMPARTMENT", "Mostra nel menu degli addon della minimappa")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILER", "Profiler dell'addon")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERHINT", "Clic destro per avviare, fermare o ricaricare il profiler di questo addon")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERRELOAD", "Avvia profiler e ricarica l'interfaccia")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERREPORT", "Mostra rapporto")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERRUNNING", "in esecuzione")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERSTART", "Avvia profiler")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERSTOP", "Ferma profiler e mostra il rapporto")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERSTOPPED", "fermo")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_ADDONPROFILERWINDOW", "Apri finestra del profiler")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_BACKGROUND", "Registra in background")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_BACKGROUND_TT", "Continua a campionare con la finestra chiusa, così il grafico ha già una cronologia all'apertura")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_CLEAR", "Svuota")

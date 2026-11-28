@@ -1,6 +1,15 @@
 -- enUS English
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONCOMPARTMENT", "Show in the minimap addon menu")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILER", "Addon profiler")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERHINT", "Right-click to start, stop or reload this addon's profiler")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERRELOAD", "Start profiler and reload UI")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERREPORT", "Show report")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERRUNNING", "running")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERSTART", "Start profiler")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERSTOP", "Stop profiler and show report")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERSTOPPED", "stopped")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_ADDONPROFILERWINDOW", "Open profiler window")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_BACKGROUND", "Record while closed")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_BACKGROUND_TT", "Keeps sampling while the profiler window is closed, so the graph already has history when you open it")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_CLEAR", "Clear")

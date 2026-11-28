@@ -1,6 +1,15 @@
 -- zhTW Chinese Traditional 繁體中文
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONCOMPARTMENT", "在小地圖插件選單中顯示")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILER", "插件分析器")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERHINT", "右鍵點擊以啟動、停止或重載此插件的分析器")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERRELOAD", "啟動分析器並重載介面")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERREPORT", "顯示報告")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERRUNNING", "執行中")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERSTART", "啟動分析器")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERSTOP", "停止分析器並顯示報告")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERSTOPPED", "已停止")
+BlizzTrackerProfiler:AddTrans("zhTW", "LID_ADDONPROFILERWINDOW", "開啟分析器視窗")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_BACKGROUND", "背景記錄")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_BACKGROUND_TT", "視窗關閉時繼續取樣，開啟時圖表已有歷史資料")
 BlizzTrackerProfiler:AddTrans("zhTW", "LID_CLEAR", "清除")

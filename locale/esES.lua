@@ -1,6 +1,15 @@
 -- esES Spanish Español
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONCOMPARTMENT", "Mostrar en el menú de complementos del minimapa")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILER", "Perfilador del addon")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERHINT", "Clic derecho para iniciar, detener o recargar el perfilador de este addon")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERRELOAD", "Iniciar perfilador y recargar la interfaz")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERREPORT", "Mostrar informe")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERRUNNING", "en marcha")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERSTART", "Iniciar perfilador")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERSTOP", "Detener perfilador y mostrar informe")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERSTOPPED", "detenido")
+BlizzTrackerProfiler:AddTrans("esES", "LID_ADDONPROFILERWINDOW", "Abrir ventana del perfilador")
 BlizzTrackerProfiler:AddTrans("esES", "LID_BACKGROUND", "Grabar en segundo plano")
 BlizzTrackerProfiler:AddTrans("esES", "LID_BACKGROUND_TT", "Sigue tomando muestras con la ventana cerrada, para que el gráfico ya tenga historial al abrirla")
 BlizzTrackerProfiler:AddTrans("esES", "LID_CLEAR", "Borrar")

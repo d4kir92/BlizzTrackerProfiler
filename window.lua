@@ -331,9 +331,58 @@ local function ShowRowTooltip(row)
         end
     end
 
+    local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+    if addonProfiler then
+        GameTooltip:AddLine(" ")
+        local running = addonProfiler.IsActive()
+        GameTooltip:AddDoubleLine(BlizzTrackerProfiler:Trans("LID_ADDONPROFILER"), BlizzTrackerProfiler:Trans(running and "LID_ADDONPROFILERRUNNING" or "LID_ADDONPROFILERSTOPPED"), 0.9, 0.82, 0.5, running and 0.25 or 0.6, running and 1 or 0.6, running and 0.25 or 0.6)
+    end
+
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(BlizzTrackerProfiler:Trans("LID_ROWHINT"), 0.6, 0.6, 0.6, true)
+    if addonProfiler then GameTooltip:AddLine(BlizzTrackerProfiler:Trans("LID_ADDONPROFILERHINT"), 0.6, 0.6, 0.6, true) end
     GameTooltip:Show()
+end
+
+function BlizzTrackerProfiler:GetAddonProfiler(name)
+    local registry = _G["D4ProfilerRegistry"]
+    local entry = type(registry) == "table" and registry[name] or nil
+    if type(entry) ~= "table" or type(entry.Command) ~= "function" or type(entry.IsActive) ~= "function" then return nil end
+
+    return entry
+end
+
+local function ShowProfilerMenu(row)
+    local entry = row.entry
+    local addonProfiler = entry and BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+    if addonProfiler == nil then return end
+    local running = addonProfiler.IsActive()
+    local entries = {}
+    if running then
+        tinsert(entries, {text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERSTOP"), func = function()
+            addonProfiler.Command("stop")
+            BlizzTrackerProfiler:RefreshWindow()
+        end})
+    else
+        tinsert(entries, {text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERSTART"), func = function()
+            addonProfiler.Command("start")
+            BlizzTrackerProfiler:RefreshWindow()
+        end})
+    end
+
+    if type(addonProfiler.CanAutoStart) == "function" and addonProfiler.CanAutoStart() then
+        tinsert(entries, {
+            text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERRELOAD"),
+            func = function()
+                if not addonProfiler.IsActive() then addonProfiler.Command("start") end
+                ReloadUI()
+            end
+        })
+    end
+
+    tinsert(entries, {text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERREPORT"), func = function() addonProfiler.Command("report") end})
+    tinsert(entries, {text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERWINDOW"), func = function() addonProfiler.Command("") end})
+    BlizzTrackerProfiler:ShowContextMenu(row, entries)
 end
 
 local function CreateRow(index)
@@ -367,11 +416,17 @@ local function CreateRow(index)
         row.cells[i] = cell
     end
 
-    row:RegisterForClicks("LeftButtonUp")
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript(
         "OnClick",
-        function(sel)
+        function(sel, button)
             if sel.entry == nil or sel.entry.separator then return end
+            if button == "RightButton" then
+                ShowProfilerMenu(sel)
+
+                return
+            end
+
             ToggleGraphed(sel.entry.name)
             BlizzTrackerProfiler:RefreshWindow()
         end
@@ -447,7 +502,8 @@ local function UpdateRows()
                 SetColor(row.swatch, 1, 1, 1, 0.1)
             end
 
-            row.cells[1]:SetText(entry.title)
+            local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+            row.cells[1]:SetText((addonProfiler and addonProfiler.IsActive()) and (entry.title .. " |cff40ff40[P]|r") or entry.title)
             for c = 2, #COLUMNS do
                 local column = COLUMNS[c]
                 local v = entry[column.key]
@@ -526,7 +582,7 @@ local function UpdateGraph()
 
     win.graph.markerLegend:SetText(markers)
     if mode == "CPU" then
-        win.graph:Render(series, function(v) return FormatMs(v) .. " ms" end, 0.1)
+        win.graph:Render(series, function(v) return (v > 0 and v < 0.1 and format("%.3f", v) or FormatMs(v)) .. " ms" end, 0.01)
     else
         win.graph:Render(series, FormatMem, 64)
     end

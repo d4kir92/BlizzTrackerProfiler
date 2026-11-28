@@ -1,6 +1,15 @@
 -- zhCN Chinese Simplified 简体中文
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONCOMPARTMENT", "在小地图插件菜单中显示")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILER", "插件分析器")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERHINT", "右键点击以启动、停止或重载此插件的分析器")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERRELOAD", "启动分析器并重载界面")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERREPORT", "显示报告")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERRUNNING", "运行中")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERSTART", "启动分析器")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERSTOP", "停止分析器并显示报告")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERSTOPPED", "已停止")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_ADDONPROFILERWINDOW", "打开分析器窗口")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_BACKGROUND", "后台记录")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_BACKGROUND_TT", "窗口关闭时继续采样，打开时图表已有历史数据")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_CLEAR", "清空")

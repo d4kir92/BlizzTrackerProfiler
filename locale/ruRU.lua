@@ -1,6 +1,15 @@
 -- ruRU Russian Русский
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONCOMPARTMENT", "Показывать в меню аддонов на миникарте")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILER", "Профайлер аддона")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERHINT", "ПКМ — запустить, остановить или перезапустить профайлер аддона")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERRELOAD", "Запустить профайлер и перезагрузить интерфейс")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERREPORT", "Показать отчёт")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERRUNNING", "работает")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERSTART", "Запустить профайлер")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERSTOP", "Остановить профайлер и показать отчёт")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERSTOPPED", "остановлен")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_ADDONPROFILERWINDOW", "Открыть окно профайлера")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_BACKGROUND", "Запись в фоне")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_BACKGROUND_TT", "Продолжает запись при закрытом окне, чтобы при открытии на графике уже была история")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_CLEAR", "Очистить")

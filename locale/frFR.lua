@@ -1,6 +1,15 @@
 -- frFR French Français
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONCOMPARTMENT", "Afficher dans le menu des extensions de la minicarte")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILER", "Profileur de l'addon")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERHINT", "Clic droit pour démarrer, arrêter ou recharger le profileur de cet addon")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERRELOAD", "Démarrer le profileur et recharger l'interface")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERREPORT", "Afficher le rapport")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERRUNNING", "en cours")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERSTART", "Démarrer le profileur")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERSTOP", "Arrêter le profileur et afficher le rapport")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERSTOPPED", "arrêté")
+BlizzTrackerProfiler:AddTrans("frFR", "LID_ADDONPROFILERWINDOW", "Ouvrir la fenêtre du profileur")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_BACKGROUND", "Enregistrer en arrière-plan")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_BACKGROUND_TT", "Continue l'échantillonnage fenêtre fermée, pour que le graphique ait déjà un historique à l'ouverture")
 BlizzTrackerProfiler:AddTrans("frFR", "LID_CLEAR", "Effacer")

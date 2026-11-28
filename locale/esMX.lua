@@ -1,6 +1,15 @@
 -- esMX Spanish Mexico
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONCOMPARTMENT", "Mostrar en el menú de complementos del minimapa")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILER", "Perfilador del addon")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERHINT", "Clic derecho para iniciar, detener o recargar el perfilador de este addon")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERRELOAD", "Iniciar perfilador y recargar la interfaz")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERREPORT", "Mostrar informe")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERRUNNING", "en marcha")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERSTART", "Iniciar perfilador")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERSTOP", "Detener perfilador y mostrar informe")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERSTOPPED", "detenido")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_ADDONPROFILERWINDOW", "Abrir ventana del perfilador")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_BACKGROUND", "Grabar en segundo plano")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_BACKGROUND_TT", "Sigue tomando muestras con la ventana cerrada, para que la gráfica ya tenga historial al abrirla")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_CLEAR", "Borrar")
