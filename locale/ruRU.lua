@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("ruRU", "LID_GRAPHHINT", "Нажмите на ст
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_HIDETOTAL", "Скрыть общее")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_HISTORY", "История (замеры)")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_INTERVAL", "Интервал ЦП (с)")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_LEGENDCLICK", "Нажмите, чтобы показать или скрыть эту линию")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_MARKERS", "Метки событий")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_MEMINTERVAL", "Интервал ОЗУ (с)")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_MK_COMBAT", "Бой")

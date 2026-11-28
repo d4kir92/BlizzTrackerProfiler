@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("deDE", "LID_GRAPHHINT", "Klicke eine Zeile, um si
 BlizzTrackerProfiler:AddTrans("deDE", "LID_HIDETOTAL", "Gesamt ausblenden")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_HISTORY", "Verlauf (Messpunkte)")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_INTERVAL", "CPU-Intervall (s)")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_LEGENDCLICK", "Klicken, um diese Linie ein- oder auszublenden")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_MARKERS", "Ereignis-Markierungen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_MEMINTERVAL", "RAM-Intervall (s)")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_MK_COMBAT", "Kampf")

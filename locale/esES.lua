@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("esES", "LID_GRAPHHINT", "Haz clic en una fila par
 BlizzTrackerProfiler:AddTrans("esES", "LID_HIDETOTAL", "Ocultar total")
 BlizzTrackerProfiler:AddTrans("esES", "LID_HISTORY", "Historial (muestras)")
 BlizzTrackerProfiler:AddTrans("esES", "LID_INTERVAL", "Intervalo de CPU (s)")
+BlizzTrackerProfiler:AddTrans("esES", "LID_LEGENDCLICK", "Haz clic para mostrar u ocultar esta línea")
 BlizzTrackerProfiler:AddTrans("esES", "LID_MARKERS", "Marcadores de eventos")
 BlizzTrackerProfiler:AddTrans("esES", "LID_MEMINTERVAL", "Intervalo de RAM (s)")
 BlizzTrackerProfiler:AddTrans("esES", "LID_MK_COMBAT", "Combate")

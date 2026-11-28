@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("koKR", "LID_GRAPHHINT", "행을 클릭하면 그�
 BlizzTrackerProfiler:AddTrans("koKR", "LID_HIDETOTAL", "전체 숨기기")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_HISTORY", "기록 (샘플 수)")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_INTERVAL", "CPU 간격 (초)")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_LEGENDCLICK", "클릭하여 이 선을 표시하거나 숨깁니다")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_MARKERS", "이벤트 표시")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_MEMINTERVAL", "메모리 간격 (초)")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_MK_COMBAT", "전투")

@@ -31,15 +31,37 @@ end
 function GraphMixin:GetLegendEntry(index)
     local entry = self.legend[index]
     if entry then return entry end
-    entry = {}
-    entry.swatch = self:CreateTexture(nil, "OVERLAY")
+    entry = CreateFrame("Button", nil, self)
+    entry:SetSize(LEGEND_WIDTH, LEGEND_LINE)
+    entry:SetPoint("TOPRIGHT", self, "TOPRIGHT", -RIGHT, -2 - (index - 1) * LEGEND_LINE)
+    entry:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    entry.swatch = entry:CreateTexture(nil, "OVERLAY")
     entry.swatch:SetSize(LEGEND_SWATCH, LEGEND_SWATCH)
-    entry.swatch:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(LEGEND_WIDTH + RIGHT - LEGEND_SWATCH - 4), -6 - (index - 1) * LEGEND_LINE)
-    entry.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    entry.swatch:SetPoint("LEFT", entry, "LEFT", 2, 0)
+    entry.text = entry:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     entry.text:SetPoint("LEFT", entry.swatch, "RIGHT", 4, 0)
-    entry.text:SetWidth(LEGEND_WIDTH - LEGEND_SWATCH - 8)
+    entry.text:SetPoint("RIGHT", entry, "RIGHT", -2, 0)
     entry.text:SetJustifyH("LEFT")
     entry.text:SetWordWrap(false)
+    entry:SetScript(
+        "OnClick",
+        function(sel)
+            if sel.key and self.onLegendClick then self.onLegendClick(sel.key) end
+        end
+    )
+
+    entry:SetScript(
+        "OnEnter",
+        function(sel)
+            if sel.key == nil then return end
+            GameTooltip:SetOwner(sel, "ANCHOR_LEFT")
+            GameTooltip:AddLine(sel.label, sel.r, sel.g, sel.b)
+            if self.legendTooltip then GameTooltip:AddLine(self.legendTooltip, 0.6, 0.6, 0.6, true) end
+            GameTooltip:Show()
+        end
+    )
+
+    entry:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.legend[index] = entry
 
     return entry
@@ -48,36 +70,41 @@ end
 function GraphMixin:SetLegend(series, hint)
     self.legendSeries = series
     self.legendHintText = hint
-    local slots = math.max(1, math.floor((self:GetHeight() - 8) / LEGEND_LINE))
+    local slots = math.max(1, math.floor((self:GetHeight() - 4) / LEGEND_LINE))
     local count = #series
     local shown = count > slots and slots - 1 or count
     for i = 1, shown do
         local entry = self:GetLegendEntry(i)
         local s = series[i]
-        SetColor(entry.swatch, s.color[1], s.color[2], s.color[3], 1)
+        local alpha = s.off and 0.35 or 1
+        entry.key = s.key
+        entry.label = s.label
+        entry.r, entry.g, entry.b = s.color[1], s.color[2], s.color[3]
+        SetColor(entry.swatch, s.color[1], s.color[2], s.color[3], alpha)
         entry.swatch:Show()
         entry.text:SetText(s.label)
-        entry.text:SetTextColor(s.color[1], s.color[2], s.color[3])
-        entry.text:Show()
+        entry.text:SetTextColor(s.color[1], s.color[2], s.color[3], alpha)
+        entry:Show()
     end
 
     local used = shown
     if count > shown then
         used = used + 1
         local entry = self:GetLegendEntry(used)
+        entry.key = nil
         entry.swatch:Hide()
         entry.text:SetText("+" .. (count - shown))
-        entry.text:SetTextColor(0.6, 0.6, 0.6)
-        entry.text:Show()
+        entry.text:SetTextColor(0.6, 0.6, 0.6, 1)
+        entry:Show()
     end
 
     for i = used + 1, #self.legend do
-        self.legend[i].swatch:Hide()
-        self.legend[i].text:Hide()
+        self.legend[i].key = nil
+        self.legend[i]:Hide()
     end
 
     self.legendHint:ClearAllPoints()
-    self.legendHint:SetPoint("TOPRIGHT", self, "TOPRIGHT", -RIGHT, -8 - used * LEGEND_LINE)
+    self.legendHint:SetPoint("TOPRIGHT", self, "TOPRIGHT", -RIGHT, -6 - used * LEGEND_LINE)
     self.legendHint:SetText(hint or "")
 end
 

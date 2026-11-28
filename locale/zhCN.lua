@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("zhCN", "LID_GRAPHHINT", "点击一行将其加入
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_HIDETOTAL", "隐藏总计")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_HISTORY", "历史（采样数）")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_INTERVAL", "CPU间隔（秒）")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_LEGENDCLICK", "点击显示或隐藏此线条")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_MARKERS", "事件标记")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_MEMINTERVAL", "内存间隔（秒）")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_MK_COMBAT", "战斗")

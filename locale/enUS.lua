@@ -41,6 +41,7 @@ BlizzTrackerProfiler:AddTrans("enUS", "LID_GRAPHHINT", "Click a row to add it to
 BlizzTrackerProfiler:AddTrans("enUS", "LID_HIDETOTAL", "Hide total")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_HISTORY", "History (samples)")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_INTERVAL", "CPU interval (s)")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_LEGENDCLICK", "Click to show or hide this line")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_MARKERS", "Event markers")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_MEMINTERVAL", "RAM interval (s)")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_MK_COMBAT", "Combat")

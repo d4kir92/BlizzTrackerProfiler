@@ -6,10 +6,11 @@ local GAP = 6
 local SWATCH = 10
 local DEFAULT_WIDTH = 900
 local DEFAULT_HEIGHT = 600
-local MAX_GRAPHED = 10
+local MAX_GRAPHED = 20
 local WHEEL_ROWS = 3
 local TOTAL_COLOR = {1, 0.82, 0}
-local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {0.3, 1, 0.85}, {1, 0.25, 0.25}, {0.9, 0.9, 0.9}, {0.4, 0.5, 1}, {0.8, 0.65, 0.4}}
+local TOTAL_KEY = "__TOTAL__"
+local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {0.3, 1, 0.85}, {1, 0.25, 0.25}, {0.9, 0.9, 0.9}, {0.4, 0.5, 1}, {0.8, 0.65, 0.4}, {0.6, 0.85, 1}, {1, 0.75, 0.55}, {0.75, 1, 0.6}, {1, 0.65, 0.8}, {0.55, 0.35, 0.85}, {0.15, 0.65, 0.55}, {0.75, 0.15, 0.2}, {0.6, 0.6, 0.6}, {0.2, 0.35, 0.75}, {0.85, 0.85, 0.3}}
 local COLUMNS = {
     {
         ["key"] = "name",
@@ -440,33 +441,33 @@ local function UpdateGraph()
     local data = BlizzTrackerProfiler.Data
     local mode = BlizzTrackerProfiler:Get("MODE")
     local series = {}
-    if BlizzTrackerProfiler:Get("SHOWTOTAL") then
-        tinsert(
-            series,
-            {
-                ["label"] = BlizzTrackerProfiler:Trans("LID_TOTAL"),
-                ["color"] = TOTAL_COLOR,
-                ["values"] = mode == "CPU" and data.totalCpu or data.totalMem
-            }
-        )
-    end
+    local total = {
+        ["key"] = TOTAL_KEY,
+        ["label"] = BlizzTrackerProfiler:Trans("LID_TOTAL"),
+        ["color"] = TOTAL_COLOR,
+        ["values"] = mode == "CPU" and data.totalCpu or data.totalMem,
+        ["off"] = not BlizzTrackerProfiler:Get("SHOWTOTAL")
+    }
+
+    local legend = {total}
+    if not total.off then tinsert(series, total) end
 
     for name, idx in pairs(GetGraphed()) do
         local entry = data.addons[name]
         if entry then
-            local color = PALETTE[idx]
-            tinsert(
-                series,
-                {
-                    ["label"] = entry.title,
-                    ["color"] = color,
-                    ["values"] = mode == "CPU" and entry.hCpu or entry.hMem
-                }
-            )
+            local line = {
+                ["key"] = name,
+                ["label"] = entry.title,
+                ["color"] = PALETTE[idx],
+                ["values"] = mode == "CPU" and entry.hCpu or entry.hMem
+            }
+
+            tinsert(series, line)
+            tinsert(legend, line)
         end
     end
 
-    win.graph:SetLegend(series, next(GetGraphed()) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
+    win.graph:SetLegend(legend, next(GetGraphed()) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
     local markers = ""
     for _, kind in ipairs({"COMBAT_START", "MAP_OPEN", "ENC_START", "LOADING"}) do
         local info = BlizzTrackerProfiler.EventKinds[kind]
@@ -702,6 +703,16 @@ function BlizzTrackerProfiler:InitWindow()
     win.graph:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", 0, -(TOOLBAR_HEIGHT + GAP))
     win.graph:SetHeight(BlizzTrackerProfiler:Get("GRAPHHEIGHT"))
     win.graph.onResize = function() BlizzTrackerProfiler:RefreshWindow() end
+    win.graph.legendTooltip = BlizzTrackerProfiler:Trans("LID_LEGENDCLICK")
+    win.graph.onLegendClick = function(key)
+        if key == TOTAL_KEY then
+            BlizzTrackerProfiler:Set("SHOWTOTAL", not BlizzTrackerProfiler:Get("SHOWTOTAL"))
+        else
+            ToggleGraphed(key)
+        end
+
+        BlizzTrackerProfiler:RefreshWindow()
+    end
     win.table = CreateFrame("Frame", nil, win.body)
     win.table:SetPoint("TOPLEFT", win.graph, "BOTTOMLEFT", 0, -GAP)
     win.table:SetPoint("BOTTOMRIGHT", win.body, "BOTTOMRIGHT", 0, 0)
