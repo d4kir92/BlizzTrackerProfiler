@@ -63,4 +63,6 @@ BlizzTrackerProfiler:AddTrans("ruRU", "LID_SHOWTOTAL", "Показать общ�
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_STATUSADDONS", "Аддоны: %s")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_STATUSCPU", "Все аддоны: %s мс (%s от %s мс кадра)")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_STATUSMEM", "ОЗУ аддонов: %s (Lua всего: %s)")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_TOOLS", "Инструменты (не входят в итоги)")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_TOOLS_TT", "Эти аддоны показаны отдельно и не учитываются во «Все аддоны», доле, памяти аддонов и количестве аддонов.")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_TOTAL", "Все аддоны")

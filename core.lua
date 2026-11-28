@@ -68,6 +68,13 @@ BlizzTrackerProfiler.EventKinds = {
     },
 }
 
+BlizzTrackerProfiler.ToolAddons = {
+    [AddonName] = true,
+    ["BugSack"] = true,
+    ["BugGrabber"] = true,
+    ["!BugGrabber"] = true,
+}
+
 BlizzTrackerProfiler.GroupShade = {
     ["COMBAT"] = {1, 0.2, 0.2, 0.1},
     ["MAP"] = {0.3, 0.6, 1, 0.08},
@@ -157,6 +164,7 @@ function BlizzTrackerProfiler:RefreshAddonList()
                 ["name"] = name,
                 ["title"] = title,
                 ["plain"] = string.lower(gsub(gsub(title, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")),
+                ["tool"] = BlizzTrackerProfiler.ToolAddons[name] == true,
                 ["hCpu"] = {},
                 ["hMem"] = {},
             }
@@ -230,11 +238,11 @@ function BlizzTrackerProfiler:Sample()
         data.overallAvg = OverallMetric(Metric.SessionAverageTime)
     end
 
-    data.overall = overall
     data.count = data.count + 1
     local idx = (data.count - 1) % data.max + 1
     data.times[idx] = now
     local totalMem = 0
+    local toolCpu = 0
     for _, name in ipairs(data.order) do
         local entry = data.addons[name]
         if profiler then
@@ -244,11 +252,7 @@ function BlizzTrackerProfiler:Sample()
             entry.boss = AddonMetric(name, Metric.EncounterAverageTime)
             entry.over5 = AddonMetric(name, Metric.CountTimeOver5Ms)
             entry.over50 = AddonMetric(name, Metric.CountTimeOver50Ms)
-            if entry.cpu and overall and overall > 0 then
-                entry.share = entry.cpu / overall * 100
-            else
-                entry.share = nil
-            end
+            if entry.tool then toolCpu = toolCpu + (entry.cpu or 0) end
         end
 
         if doMem then
@@ -273,7 +277,18 @@ function BlizzTrackerProfiler:Sample()
 
         entry.hCpu[idx] = entry.cpu or 0
         entry.hMem[idx] = entry.mem or 0
-        totalMem = totalMem + (entry.mem or 0)
+        if not entry.tool then totalMem = totalMem + (entry.mem or 0) end
+    end
+
+    if overall then overall = math.max(0, overall - toolCpu) end
+    data.overall = overall
+    for _, name in ipairs(data.order) do
+        local entry = data.addons[name]
+        if profiler and not entry.tool and entry.cpu and overall and overall > 0 then
+            entry.share = entry.cpu / overall * 100
+        else
+            entry.share = nil
+        end
     end
 
     data.totalCpu[idx] = overall or 0

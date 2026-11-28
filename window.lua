@@ -99,6 +99,9 @@ local COLUMNS = {
 
 local win = nil
 local list = {}
+local SEPARATOR = {
+    ["separator"] = true
+}
 local function SetColor(texture, r, g, b, a)
     if texture.SetColorTexture then
         texture:SetColorTexture(r, g, b, a or 1)
@@ -233,6 +236,7 @@ local function BuildList()
     table.sort(
         list,
         function(a, b)
+            if a.tool ~= b.tool then return not a.tool end
             if key == "name" then
                 if asc then return a.plain < b.plain end
 
@@ -247,6 +251,13 @@ local function BuildList()
             return va > vb
         end
     )
+
+    for i, entry in ipairs(list) do
+        if entry.tool then
+            tinsert(list, i, SEPARATOR)
+            break
+        end
+    end
 end
 
 local function LayoutColumns(widths)
@@ -302,6 +313,13 @@ local function ShowRowTooltip(row)
     local entry = row.entry
     if entry == nil then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    if entry.separator then
+        GameTooltip:SetText(BlizzTrackerProfiler:Trans("LID_TOOLS_TT"), 1, 1, 1, 1, true)
+        GameTooltip:Show()
+
+        return
+    end
+
     GameTooltip:AddLine(entry.title, 1, 1, 1)
     if entry.title ~= entry.name then GameTooltip:AddLine(entry.name, 0.6, 0.6, 0.6) end
     for i = 2, #COLUMNS do
@@ -330,6 +348,17 @@ local function CreateRow(index)
     row.swatch = row:CreateTexture(nil, "ARTWORK")
     row.swatch:SetSize(SWATCH, SWATCH)
     row.swatch:SetPoint("LEFT", row, "LEFT", 3, 0)
+    row.divider = row:CreateTexture(nil, "ARTWORK")
+    row.divider:SetHeight(1)
+    row.divider:SetPoint("LEFT", row, "LEFT", 3, 0)
+    row.divider:SetPoint("RIGHT", row, "RIGHT", -3, 0)
+    SetColor(row.divider, 1, 0.82, 0, 0.35)
+    row.dividerLabel = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.dividerLabel:SetPoint("CENTER", row, "CENTER", 0, 0)
+    row.dividerBg = row:CreateTexture(nil, "ARTWORK", nil, 1)
+    row.dividerBg:SetPoint("TOPLEFT", row.dividerLabel, "TOPLEFT", -8, 2)
+    row.dividerBg:SetPoint("BOTTOMRIGHT", row.dividerLabel, "BOTTOMRIGHT", 8, -2)
+    SetColor(row.dividerBg, 0.05, 0.05, 0.05, 1)
     row.cells = {}
     for i, column in ipairs(COLUMNS) do
         local cell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -342,7 +371,7 @@ local function CreateRow(index)
     row:SetScript(
         "OnClick",
         function(sel)
-            if sel.entry == nil then return end
+            if sel.entry == nil or sel.entry.separator then return end
             ToggleGraphed(sel.entry.name)
             BlizzTrackerProfiler:RefreshWindow()
         end
@@ -392,8 +421,24 @@ local function UpdateRows()
     local profiler = BlizzTrackerProfiler:HasProfiler()
     for i, row in ipairs(win.rows) do
         local entry = list[offset + i]
-        if i <= visible and entry then
+        if i <= visible and entry and entry.separator then
             row.entry = entry
+            for _, cell in ipairs(row.cells) do
+                cell:SetText("")
+            end
+
+            SetColor(row.swatch, 1, 1, 1, 0)
+            row.dividerLabel:SetText(BlizzTrackerProfiler:Trans("LID_TOOLS"))
+            row.divider:Show()
+            row.dividerBg:Show()
+            row.dividerLabel:Show()
+            row:Show()
+            if GameTooltip:GetOwner() == row then ShowRowTooltip(row) end
+        elseif i <= visible and entry then
+            row.entry = entry
+            row.divider:Hide()
+            row.dividerBg:Hide()
+            row.dividerLabel:Hide()
             PlaceCells(row, row.cells, widths, SWATCH + 6)
             local color = GraphColor(entry.name)
             if color then
@@ -432,7 +477,12 @@ local function UpdateStatus()
     end
 
     text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSMEM", nil, FormatMem(data.memSum), FormatMem(data.lua))
-    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, #data.order)
+    local counted = 0
+    for _, name in ipairs(data.order) do
+        if not data.addons[name].tool then counted = counted + 1 end
+    end
+
+    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, counted)
     if data.paused then text = text .. "   |cffff4040" .. BlizzTrackerProfiler:Trans("LID_PAUSED") .. "|r" end
     win.status:SetText(text)
 end
