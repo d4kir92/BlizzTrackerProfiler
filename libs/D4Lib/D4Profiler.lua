@@ -29,6 +29,7 @@ local Profiler = {
 	skip = {
 		Profile = true,
 		ProfileEvent = true,
+		ProfileLap = true,
 		ProfileTable = true,
 		Profiler = true,
 		ToggleProfiler = true,
@@ -190,6 +191,11 @@ function Profiler.Record(label, kind, total, own, memTotal, memOwn, collected)
 		stat.focusSelf = (stat.focusSelf or 0) + own
 		stat.focusTotal = (stat.focusTotal or 0) + total
 		if total > (stat.focusPeak or 0) then stat.focusPeak = total end
+	else
+		stat.idleCalls = (stat.idleCalls or 0) + 1
+		stat.idleSelf = (stat.idleSelf or 0) + own
+		stat.idleTotal = (stat.idleTotal or 0) + total
+		if total > (stat.idlePeak or 0) then stat.idlePeak = total end
 	end
 
 	if collected then
@@ -258,6 +264,18 @@ function D4.Profile(label, fn)
 	return wrapped
 end
 
+function D4.ProfileLap(label)
+	local lap = Profiler.lap
+	if lap ~= nil then
+		Profiler.lap = nil
+		Profiler.Finish(lap[1], "method", lap[2], lap[3], lap[4])
+	end
+
+	if label == nil or not Profiler.active or Profiler.internal then return end
+	local prevDepth, startMem, start = Profiler.Begin()
+	Profiler.lap = {label, prevDepth, startMem, start}
+end
+
 function D4.ProfileEvent(prefix, fn)
 	if type(fn) ~= "function" or Profiler.entryWrappers[fn] then return fn end
 	local wrapped = function(sel, event, ...)
@@ -272,7 +290,137 @@ function D4.ProfileEvent(prefix, fn)
 	return wrapped
 end
 
-Profiler.trace = {enabled = true, frames = setmetatable({}, {__mode = "k"}), scripts = setmetatable({}, {__mode = "k"}), cache = setmetatable({}, {__mode = "k"}), realCreateFrame = CreateFrame, realHook = hooksecurefunc, realTimer = C_Timer}
+Profiler.trace = {enabled = true, frames = setmetatable({}, {__mode = "k"}), scripts = setmetatable({}, {__mode = "k"}), cache = setmetatable({}, {__mode = "k"}), labels = setmetatable({}, {__mode = "k"}), variants = {}, realCreateFrame = CreateFrame, realHook = hooksecurefunc, realTimer = C_Timer}
+Profiler.TRACE_MAX_VARIANTS = 8
+Profiler.TRACE_MAX_TEXT = 24
+
+function Profiler.FrameName(frame)
+	if type(frame) ~= "table" or frame.GetName == nil then return nil end
+	local ok, value = pcall(frame.GetName, frame)
+	if ok and type(value) == "string" and value ~= "" and not (issecretvalue and issecretvalue(value)) then return value end
+
+	return nil
+end
+
+function Profiler.FrameKey(frame, parent)
+	if frame.GetParentKey then
+		local ok, key = pcall(frame.GetParentKey, frame)
+		if ok and type(key) == "string" and key ~= "" then return key end
+	end
+
+	if type(parent) ~= "table" then return nil end
+	for key, value in pairs(parent) do
+		if value == frame and type(key) == "string" then return key end
+	end
+
+	for key, value in pairs(parent) do
+		if type(key) == "string" and type(value) == "table" and rawget(value, 0) == nil then
+			local count = #value
+			if count > 0 and count <= 200 then
+				for i = 1, count do
+					if rawget(value, i) == frame then return key .. "[" .. i .. "]" end
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+function Profiler.FrameText(frame)
+	if frame.GetText == nil then return nil end
+	local ok, text = pcall(frame.GetText, frame)
+	if not ok or (issecretvalue and issecretvalue(text)) or type(text) ~= "string" then return nil end
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("%s+", " ")
+	text = strtrim and strtrim(text) or text
+	if text == "" then return nil end
+	if #text > Profiler.TRACE_MAX_TEXT then text = text:sub(1, Profiler.TRACE_MAX_TEXT):gsub("[\192-\255][\128-\191]*$", "") .. "~" end
+
+	return text
+end
+
+function Profiler.FramePath(frame)
+	local parts = {}
+	local current = frame
+	for _ = 1, 5 do
+		local name = Profiler.FrameName(current)
+		if name ~= nil then
+			tinsert(parts, 1, name)
+			break
+		end
+
+		local parent = nil
+		if current.GetParent then
+			local ok, value = pcall(current.GetParent, current)
+			if ok and type(value) == "table" then parent = value end
+		end
+
+		local key = Profiler.FrameKey(current, parent)
+		if key ~= nil or parts[1] ~= "?" then tinsert(parts, 1, key or "?") end
+		if parent == nil then break end
+		current = parent
+	end
+
+	return table.concat(parts, ".")
+end
+
+function Profiler.FrameLabel(tag, frame, script)
+	local labels = Profiler.trace.labels[frame]
+	if labels == nil then
+		labels = {}
+		Profiler.trace.labels[frame] = labels
+	end
+
+	local label = labels[script]
+	if label ~= nil then return label end
+	local objectType = "?"
+	if frame.GetObjectType then
+		local ok, value = pcall(frame.GetObjectType, frame)
+		if ok and type(value) == "string" then objectType = value end
+	end
+
+	local path = Profiler.FramePath(frame)
+	local base = tag .. " " .. objectType .. " " .. path .. " " .. tostring(script)
+	label = base
+	local last = path:match("[^%.]*$")
+	if last == "?" or last:sub(-1) == "]" then
+		local text = Profiler.FrameText(frame)
+		if text ~= nil then
+			local variants = Profiler.trace.variants[base]
+			if variants == nil then
+				variants = {count = 0}
+				Profiler.trace.variants[base] = variants
+			end
+
+			if variants[text] or variants.count < Profiler.TRACE_MAX_VARIANTS then
+				if not variants[text] then
+					variants[text] = true
+					variants.count = variants.count + 1
+				end
+
+				label = tag .. " " .. objectType .. " " .. path .. " \"" .. text .. "\" " .. tostring(script)
+			end
+		end
+	end
+
+	labels[script] = label
+
+	return label
+end
+
+function Profiler.TraceWrap(tag, script, fn)
+	local wrapped = function(sel, ...)
+		if not Profiler.active or Profiler.internal or type(sel) ~= "table" then return fn(sel, ...) end
+		local label = Profiler.FrameLabel(tag, sel, script)
+		local prevDepth, startMem, start = Profiler.Begin()
+
+		return Profiler.Finish(label, "entry", prevDepth, startMem, start, fn(sel, ...))
+	end
+
+	Profiler.entryWrappers[wrapped] = true
+
+	return wrapped
+end
 
 function Profiler.TraceLabel(tag, frame, script)
 	local name = nil
@@ -291,6 +439,16 @@ end
 
 function Profiler.TraceHandler(tag, frame, script, fn)
 	if type(fn) ~= "function" or Profiler.entryWrappers[fn] then return fn end
+	if script ~= "OnEvent" and Profiler.FrameName(frame) == nil then
+		local key = "\1" .. tag .. " " .. tostring(script)
+		local cached = Profiler.trace.cache[fn]
+		if cached and cached[1] == key then return cached[2] end
+		local wrapped = Profiler.TraceWrap(tag, script, fn)
+		Profiler.trace.cache[fn] = {key, wrapped}
+
+		return wrapped
+	end
+
 	local label = Profiler.TraceLabel(tag, frame, script)
 	local cached = Profiler.trace.cache[fn]
 	if cached and cached[1] == label then return cached[2] end
@@ -664,6 +822,11 @@ function Profiler.OnUpdate(_, delta)
 	Profiler.frames = Profiler.frames + 1
 	Profiler.frameSum = Profiler.frameSum + lua
 	if lua > Profiler.framePeak then Profiler.framePeak = lua end
+	local focusKey = Profiler.focusActive and "focus" or "idle"
+	Profiler.focusFrames = Profiler.focusFrames or {}
+	Profiler.focusSeconds = Profiler.focusSeconds or {}
+	Profiler.focusFrames[focusKey] = (Profiler.focusFrames[focusKey] or 0) + 1
+	Profiler.focusSeconds[focusKey] = (Profiler.focusSeconds[focusKey] or 0) + (delta or 0)
 
 	local key = Profiler.GetStateKey()
 	local state = Profiler.states[key]
@@ -721,6 +884,8 @@ function Profiler.Reset()
 	wipe(Profiler.stats)
 	wipe(Profiler.frameSelf)
 	wipe(Profiler.history)
+	Profiler.focusFrames = {}
+	Profiler.focusSeconds = {}
 	Profiler.historyIndex = 0
 	Profiler.historyCount = 0
 	Profiler.frames = 0
@@ -763,6 +928,9 @@ function Profiler.Start()
 	if Profiler.blizzardBase == nil then Profiler.CaptureBlizzardBase() end
 	Profiler.startedAt = GetTime()
 	Profiler.active = true
+	Profiler.internal = false
+	Profiler.Calibrate()
+	Profiler.internal = true
 	if Profiler.ticker == nil then
 		Profiler.ticker = CreateFrame("Frame")
 		Profiler.ticker:SetScript("OnUpdate", Profiler.OnUpdate)
@@ -950,22 +1118,73 @@ function Profiler.LibLines(lines, list, duration, selfSum)
 	end
 end
 
-function Profiler.FocusLines(lines)
-	local label = Profiler.options.focusLabel
-	if type(Profiler.options.focus) ~= "function" then return end
+function Profiler.FocusSection(lines, label, prefix)
+	local selfKey, callsKey, totalKey, peakKey = prefix .. "Self", prefix .. "Calls", prefix .. "Total", prefix .. "Peak"
 	local list = {}
 	for _, stat in pairs(Profiler.stats) do
-		if (stat.focusSelf or 0) > 0 then tinsert(list, stat) end
+		if (stat[selfKey] or 0) > 0 then tinsert(list, stat) end
 	end
 
 	if #list == 0 then return end
-	table.sort(list, function(a, b) return a.focusSelf > b.focusSelf end)
+	table.sort(list, function(a, b) return a[selfKey] > b[selfKey] end)
+	local duration = Profiler.GetDuration()
+	local frames = Profiler.focusFrames and Profiler.focusFrames[prefix] or 0
+	local seconds = Profiler.focusSeconds and Profiler.focusSeconds[prefix] or 0
+	local selfSum = 0
+	for _, stat in ipairs(list) do
+		selfSum = selfSum + stat[selfKey]
+	end
+
 	tinsert(lines, "")
-	tinsert(lines, format("Top functions while %s by self ms (calls / total / self / avg / peak):", tostring(label or "focused")))
+	tinsert(lines, format("Top functions while %s by self ms (%d frames, %.1f s, %.3f ms/frame, %.2f ms/s; calls / total / self / avg / peak / self ms/s):", tostring(label), frames, seconds, frames > 0 and selfSum / frames or 0, seconds > 0 and selfSum / seconds or 0))
 	for i = 1, math.min(15, #list) do
 		local stat = list[i]
-		tinsert(lines, format("  %-38s %7d %9.2f %9.2f %7.3f %7.2f", stat.label, stat.focusCalls, stat.focusTotal or 0, stat.focusSelf, (stat.focusTotal or 0) / stat.focusCalls, stat.focusPeak or 0))
+		local calls = stat[callsKey] or 0
+		tinsert(lines, format("  %-38s %7d %9.2f %9.2f %7.3f %7.2f %7.3f", stat.label, calls, stat[totalKey] or 0, stat[selfKey], calls > 0 and (stat[totalKey] or 0) / calls or 0, stat[peakKey] or 0, seconds > 0 and stat[selfKey] / seconds or (duration > 0 and stat[selfKey] / duration or 0)))
 	end
+end
+
+function Profiler.FocusLines(lines)
+	if type(Profiler.options.focus) ~= "function" then return end
+	Profiler.FocusSection(lines, Profiler.options.focusLabel or "focused", "focus")
+	Profiler.FocusSection(lines, Profiler.options.idleLabel or "not focused", "idle")
+end
+
+function Profiler.Calibrate()
+	if Profiler.callOverhead ~= nil then return end
+	local label = "__D4ProfilerCalibrate"
+	local noop = function() end
+	local wrapped = Profiler.Wrap(label, "method", noop)
+	local frameTotal, frameSelf = Profiler.frameTotal, Profiler.frameSelf[label]
+	local count = 2000
+	local start = debugprofilestop()
+	for _ = 1, count do
+		noop()
+	end
+
+	local plain = debugprofilestop() - start
+	start = debugprofilestop()
+	for _ = 1, count do
+		wrapped()
+	end
+
+	local timed = debugprofilestop() - start
+	Profiler.stats[label] = nil
+	Profiler.frameSelf[label] = frameSelf
+	Profiler.frameTotal = frameTotal
+	Profiler.callOverhead = math.max(0, (timed - plain) / count)
+end
+
+function Profiler.OverheadLine(lines, duration, selfSum)
+	if Profiler.callOverhead == nil then return end
+	local calls = 0
+	for _, stat in pairs(Profiler.stats) do
+		calls = calls + stat.calls
+	end
+
+	local overhead = calls * Profiler.callOverhead
+	local real = math.max(0, selfSum - overhead)
+	tinsert(lines, format("Profiler overhead (estimate): %.2f us per wrapped call x %d calls = %.2f ms (%.2f ms/s) | Addon Lua without profiler ~%.2f ms (%.2f ms/s, %.3f ms/frame)", Profiler.callOverhead * 1000, calls, overhead, duration > 0 and overhead / duration or 0, real, duration > 0 and real / duration or 0, Profiler.frames > 0 and real / Profiler.frames or 0))
 end
 
 function Profiler.SpikeLines(lines)
@@ -1006,6 +1225,7 @@ function Profiler.BuildReport()
 	local avgFrame = Profiler.frames > 0 and (Profiler.frameSum / Profiler.frames) or 0
 	local avgFps = duration > 0 and (Profiler.frames / duration) or 0
 	tinsert(lines, format("Duration: %.1f s | Frames: %d (%.1f fps) | Measured Lua: %.2f ms (%.2f ms/s = ~%.2f%% CPU) | Per frame: avg %.3f ms, peak %.2f ms", duration, Profiler.frames, avgFps, selfSum, msPerSec, cpuPct, avgFrame, Profiler.framePeak))
+	Profiler.OverheadLine(lines, duration, selfSum)
 
 	local memLine = format("Lua total mem: %.1f MB", collectgarbage("count") / 1024)
 	if curAddonMem ~= nil then
@@ -1403,8 +1623,10 @@ function Profiler.CreateUI()
 	window.toggle = Profiler.CreateButton(content, "Start", 90, function()
 		if Profiler.active then
 			Profiler.Stop()
+			D4:INFO("Profiler stopped. Use " .. Profiler.GetCommand() .. " report to copy the report.")
 		else
 			Profiler.Start()
+			D4:INFO("Profiler started. Use " .. Profiler.GetCommand() .. " stop to finish and copy the report.")
 		end
 	end)
 	window.toggle:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -4)
@@ -1556,6 +1778,7 @@ end
 
 function D4:StopProfiler()
 	Profiler.Stop()
+	D4:INFO("Profiler stopped. Report window opened.")
 	D4:ShowProfilerReport()
 end
 
