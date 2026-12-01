@@ -71,7 +71,26 @@ local COLUMNS = {
         ["tooltip"] = "LID_COL_OVER50_TT",
         ["width"] = 54,
         ["format"] = "int",
-        ["cpu"] = true
+        ["cpu"] = true,
+        ["severe"] = true
+    },
+    {
+        ["key"] = "over100",
+        ["label"] = "LID_COL_OVER100",
+        ["tooltip"] = "LID_COL_OVER100_TT",
+        ["width"] = 58,
+        ["format"] = "int",
+        ["cpu"] = true,
+        ["severe"] = true
+    },
+    {
+        ["key"] = "over500",
+        ["label"] = "LID_COL_OVER500",
+        ["tooltip"] = "LID_COL_OVER500_TT",
+        ["width"] = 58,
+        ["format"] = "int",
+        ["cpu"] = true,
+        ["severe"] = true
     },
     {
         ["key"] = "mem",
@@ -232,7 +251,7 @@ local function ValueColor(column, v)
         if v >= 25 then return 1, 0.3, 0.3 end
         if v >= 10 then return 1, 0.8, 0.2 end
     elseif f == "int" then
-        if v >= 1 and column.key == "over50" then return 1, 0.3, 0.3 end
+        if v >= 1 and column.severe then return 1, 0.3, 0.3 end
         if v >= 100 then return 1, 0.8, 0.2 end
         if v < 1 then return 0.6, 0.6, 0.6 end
     elseif f == "mem" then

@@ -252,6 +252,8 @@ function BlizzTrackerProfiler:Sample()
             entry.boss = AddonMetric(name, Metric.EncounterAverageTime)
             entry.over5 = AddonMetric(name, Metric.CountTimeOver5Ms)
             entry.over50 = AddonMetric(name, Metric.CountTimeOver50Ms)
+            entry.over100 = AddonMetric(name, Metric.CountTimeOver100Ms)
+            entry.over500 = AddonMetric(name, Metric.CountTimeOver500Ms)
             if entry.tool then toolCpu = toolCpu + (entry.cpu or 0) end
         end
 
