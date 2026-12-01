@@ -331,7 +331,15 @@ function GraphMixin:UpdateHover(force)
     self.cursor:Show()
     GameTooltip:SetOwner(self.plot, "ANCHOR_CURSOR")
     GameTooltip:AddLine(BlizzTrackerProfiler:FormatClock(t), 1, 1, 1)
-    for _, s in ipairs(self.series) do
+    local order = self.tooltipOrder or {}
+    self.tooltipOrder = order
+    wipe(order)
+    for i, s in ipairs(self.series) do
+        order[i] = s
+    end
+
+    table.sort(order, function(a, b) return (a.values[idx] or 0) > (b.values[idx] or 0) end)
+    for _, s in ipairs(order) do
         GameTooltip:AddDoubleLine(s.label, self.formatter(s.values[idx] or 0), s.color[1], s.color[2], s.color[3], 1, 1, 1)
     end
 
