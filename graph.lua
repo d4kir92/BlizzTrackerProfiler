@@ -3,6 +3,7 @@ local LEFT = 52
 local BOTTOM = 16
 local TOP = 18
 local RIGHT = 8
+local AXIS2 = 50
 local LEGEND_WIDTH = 120
 local LEGEND_LINE = 13
 local LEGEND_SWATCH = 8
@@ -134,10 +135,7 @@ function GraphMixin:ReleaseAll()
 end
 
 local function NewLine(g)
-    local line = g.plot:CreateLine(nil, "ARTWORK")
-    line:SetThickness(1.5)
-
-    return line
+    return g.plot:CreateLine(nil, "ARTWORK")
 end
 
 local function NewMarker(g)
@@ -161,8 +159,42 @@ function GraphMixin:XToTime(x)
     return self.tMin + x / math.max(1, self.plotWidth) * (self.tMax - self.tMin)
 end
 
-function GraphMixin:ValueToY(v)
-    return math.min(1, v / self.yMax) * self.plotHeight
+function GraphMixin:ValueToY(v, axis)
+    return math.min(1, v / self.yMax[axis or 1]) * self.plotHeight
+end
+
+function GraphMixin:LayoutAxes()
+    local dual = self.dual
+    self.rightInset = LEGEND_WIDTH + RIGHT * 2 + (dual and AXIS2 or 0)
+    self.plot:ClearAllPoints()
+    self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", LEFT, -TOP)
+    self.plot:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.rightInset, BOTTOM)
+    local h = self:GetHeight() - TOP - BOTTOM
+    local w = self:GetWidth() - LEFT - self.rightInset
+    for i = 0, GRIDLINES do
+        local y = h * i / GRIDLINES
+        self.ylabels[i].grid:ClearAllPoints()
+        self.ylabels[i].grid:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", 0, y)
+        self.ylabels[i].grid:SetPoint("BOTTOMRIGHT", self.plot, "BOTTOMRIGHT", 0, y)
+        self.ylabels[i]:ClearAllPoints()
+        self.ylabels[i]:SetPoint("RIGHT", self.plot, "BOTTOMLEFT", -4, y)
+        self.ylabels2[i]:ClearAllPoints()
+        self.ylabels2[i]:SetPoint("LEFT", self.plot, "BOTTOMRIGHT", 4, y)
+        if not dual then self.ylabels2[i]:SetText("") end
+    end
+
+    for i = 1, XLABELS do
+        local label = self.xlabels[i]
+        label:ClearAllPoints()
+        local x = w * (i - 1) / (XLABELS - 1)
+        if i == 1 then
+            label:SetPoint("TOPLEFT", self.plot, "BOTTOMLEFT", x, -2)
+        elseif i == XLABELS then
+            label:SetPoint("TOPRIGHT", self.plot, "BOTTOMLEFT", x, -2)
+        else
+            label:SetPoint("TOP", self.plot, "BOTTOMLEFT", x, -2)
+        end
+    end
 end
 
 function GraphMixin:DrawSeries(series, n)
@@ -185,9 +217,10 @@ function GraphMixin:DrawSeries(series, n)
         end
 
         local x = self:TimeToX(bestT)
-        local y = self:ValueToY(best)
+        local y = self:ValueToY(best, series.axis)
         if px then
             local line = self:Acquire("lines", NewLine)
+            line:SetThickness(series.thickness or 1.5)
             line:SetColorTexture(series.color[1], series.color[2], series.color[3], series.alpha or 1)
             line:SetStartPoint("BOTTOMLEFT", self.plot, px, py)
             line:SetEndPoint("BOTTOMLEFT", self.plot, x, y)
@@ -238,12 +271,20 @@ function GraphMixin:DrawEvents()
     end
 end
 
-function GraphMixin:Render(series, formatter, minimum)
+function GraphMixin:Render(series, axes)
     self.series = series
-    self.formatter = formatter
+    self.axes = axes
+    local dual = #axes > 1
+    if dual ~= self.dual then
+        self.dual = dual
+        self:LayoutAxes()
+    end
+
+    self.axisTitle1:SetText(dual and axes[1].title or "")
+    self.axisTitle2:SetText(dual and axes[2].title or "")
     self:ReleaseAll()
-    self.plotWidth = self.plot:GetWidth()
-    self.plotHeight = self.plot:GetHeight()
+    self.plotWidth = self:GetWidth() - LEFT - self.rightInset
+    self.plotHeight = self:GetHeight() - TOP - BOTTOM
     local data = BlizzTrackerProfiler.Data
     local n = BlizzTrackerProfiler:GetSampleCount()
     self.n = n
@@ -251,6 +292,7 @@ function GraphMixin:Render(series, formatter, minimum)
         self.empty:Show()
         for i = 0, GRIDLINES do
             self.ylabels[i]:SetText("")
+            self.ylabels2[i]:SetText("")
         end
 
         for i = 1, XLABELS do
@@ -263,17 +305,27 @@ function GraphMixin:Render(series, formatter, minimum)
     self.empty:Hide()
     self.tMin = data.times[BlizzTrackerProfiler:GetIndex(1)]
     self.tMax = data.times[BlizzTrackerProfiler:GetIndex(n)]
-    local peak = 0
+    local peaks = {}
+    for a = 1, #axes do
+        peaks[a] = 0
+    end
+
     for _, s in ipairs(series) do
+        local a = s.axis or 1
         for k = 1, n do
             local v = s.values[BlizzTrackerProfiler:GetIndex(k)] or 0
-            if v > peak then peak = v end
+            if v > peaks[a] then peaks[a] = v end
         end
     end
 
-    self.yMax = NiceCeil(peak * 1.1, minimum)
+    self.yMax = {}
+    for a, axis in ipairs(axes) do
+        self.yMax[a] = NiceCeil(peaks[a] * 1.1, axis.minimum)
+    end
+
     for i = 0, GRIDLINES do
-        self.ylabels[i]:SetText(formatter(self.yMax * i / GRIDLINES))
+        self.ylabels[i]:SetText(axes[1].format(self.yMax[1] * i / GRIDLINES))
+        self.ylabels2[i]:SetText(dual and axes[2].format(self.yMax[2] * i / GRIDLINES) or "")
     end
 
     for i = 1, XLABELS do
@@ -338,9 +390,25 @@ function GraphMixin:UpdateHover(force)
         order[i] = s
     end
 
-    table.sort(order, function(a, b) return (a.values[idx] or 0) > (b.values[idx] or 0) end)
+    table.sort(
+        order,
+        function(a, b)
+            local aa, ab = a.axis or 1, b.axis or 1
+            if aa ~= ab then return aa < ab end
+
+            return (a.values[idx] or 0) > (b.values[idx] or 0)
+        end
+    )
+
+    local lastAxis = nil
     for _, s in ipairs(order) do
-        GameTooltip:AddDoubleLine(s.label, self.formatter(s.values[idx] or 0), s.color[1], s.color[2], s.color[3], 1, 1, 1)
+        local axis = s.axis or 1
+        if self.dual and axis ~= lastAxis then
+            GameTooltip:AddLine(self.axes[axis].title, 0.9, 0.82, 0.5)
+            lastAxis = axis
+        end
+
+        GameTooltip:AddDoubleLine(s.label, self.axes[axis].format(s.values[idx] or 0), s.color[1], s.color[2], s.color[3], 1, 1, 1)
     end
 
     local range = (self.tMax - self.tMin) / math.max(1, self.plotWidth) * 6
@@ -376,11 +444,12 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     g.bg:SetAllPoints(g)
     SetColor(g.bg, 0, 0, 0, 0.45)
     g.plot = CreateFrame("Frame", nil, g)
-    g.plot:SetPoint("TOPLEFT", g, "TOPLEFT", LEFT, -TOP)
-    g.plot:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", -(LEGEND_WIDTH + RIGHT * 2), BOTTOM)
     g.plot:SetClipsChildren(true)
     g.ylabels = {}
+    g.ylabels2 = {}
     for i = 0, GRIDLINES do
+        g.ylabels2[i] = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        g.ylabels2[i]:SetJustifyH("LEFT")
         local grid = g:CreateTexture(nil, "BACKGROUND", nil, 1)
         SetColor(grid, 1, 1, 1, i == 0 and 0.25 or 0.08)
         grid:SetHeight(1)
@@ -410,6 +479,10 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     g.markerLegend = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     g.markerLegend:SetPoint("TOPLEFT", g, "TOPLEFT", LEFT, -4)
     g.markerLegend:SetJustifyH("LEFT")
+    g.axisTitle1 = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    g.axisTitle1:SetPoint("BOTTOMRIGHT", g.plot, "TOPLEFT", -4, 2)
+    g.axisTitle2 = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    g.axisTitle2:SetPoint("BOTTOMLEFT", g.plot, "TOPRIGHT", 4, 2)
     g.empty = g:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     g.empty:SetPoint("CENTER", g.plot, "CENTER", 0, 0)
     g.empty:SetText(BlizzTrackerProfiler:Trans("LID_COLLECTING"))
@@ -420,30 +493,7 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     g:SetScript(
         "OnSizeChanged",
         function(sel)
-            local h = sel.plot:GetHeight()
-            local w = sel.plot:GetWidth()
-            for i = 0, GRIDLINES do
-                local y = h * i / GRIDLINES
-                sel.ylabels[i].grid:ClearAllPoints()
-                sel.ylabels[i].grid:SetPoint("BOTTOMLEFT", sel.plot, "BOTTOMLEFT", 0, y)
-                sel.ylabels[i].grid:SetPoint("BOTTOMRIGHT", sel.plot, "BOTTOMRIGHT", 0, y)
-                sel.ylabels[i]:ClearAllPoints()
-                sel.ylabels[i]:SetPoint("RIGHT", sel.plot, "BOTTOMLEFT", -4, y)
-            end
-
-            for i = 1, XLABELS do
-                local label = sel.xlabels[i]
-                label:ClearAllPoints()
-                local x = w * (i - 1) / (XLABELS - 1)
-                if i == 1 then
-                    label:SetPoint("TOPLEFT", sel.plot, "BOTTOMLEFT", x, -2)
-                elseif i == XLABELS then
-                    label:SetPoint("TOPRIGHT", sel.plot, "BOTTOMLEFT", x, -2)
-                else
-                    label:SetPoint("TOP", sel.plot, "BOTTOMLEFT", x, -2)
-                end
-            end
-
+            sel:LayoutAxes()
             if sel.legendSeries then sel:SetLegend(sel.legendSeries, sel.legendHintText) end
             if sel.onResize then sel.onResize() end
         end
@@ -468,6 +518,8 @@ function BlizzTrackerProfiler:CreateGraph(parent)
             GameTooltip:Hide()
         end
     )
+
+    g:LayoutAxes()
 
     return g
 end

@@ -96,9 +96,60 @@ local COLUMNS = {
     },
 }
 
+local MODES = {
+    ["CPU"] = {
+        ["next"] = "MEM",
+        ["label"] = "LID_MODECPU",
+        ["sort"] = "cpu"
+    },
+    ["MEM"] = {
+        ["next"] = "BOTH",
+        ["label"] = "LID_MODEMEM",
+        ["sort"] = "mem"
+    },
+    ["BOTH"] = {
+        ["next"] = "CPU",
+        ["label"] = "LID_MODEBOTH",
+        ["sort"] = "cpu"
+    }
+}
+
+local function ColumnShown(column, mode)
+    if column.key == "name" or mode == "BOTH" then return true end
+    if mode == "CPU" then return column.cpu == true end
+
+    return not column.cpu
+end
+
+local function CurrentMode()
+    local mode = BlizzTrackerProfiler:Get("MODE")
+    if MODES[mode] == nil then
+        mode = "CPU"
+        BlizzTrackerProfiler:Set("MODE", mode)
+    end
+
+    return mode
+end
+
+local function EnsureSortColumn()
+    local mode = CurrentMode()
+    local key = BlizzTrackerProfiler:Get("SORTKEY")
+    for _, column in ipairs(COLUMNS) do
+        if column.key == key and ColumnShown(column, mode) then return end
+    end
+
+    BlizzTrackerProfiler:Set("SORTKEY", MODES[mode].sort)
+    BlizzTrackerProfiler:Set("SORTASC", false)
+end
+
 local win = nil
 local list = {}
 local SEPARATORS = {
+    ["profiling"] = {
+        ["separator"] = true,
+        ["label"] = "LID_PROFILING",
+        ["tooltip"] = "LID_PROFILING_TT"
+    },
     ["graphed"] = {
         ["separator"] = true,
         ["label"] = "LID_GRAPHED",
@@ -270,7 +321,14 @@ local function BuildList()
     local key = BlizzTrackerProfiler:Get("SORTKEY")
     local asc = BlizzTrackerProfiler:Get("SORTASC")
     local graphed = GetGraphed()
+    local profiling = {}
+    for _, entry in ipairs(list) do
+        local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+        if addonProfiler and addonProfiler.IsActive() then profiling[entry.name] = true end
+    end
+
     local function Group(entry)
+        if profiling[entry.name] then return 0 end
         if graphed[entry.name] then return 1 end
         if entry.tool then return 3 end
 
@@ -302,10 +360,12 @@ local function BuildList()
     for _, entry in ipairs(list) do
         local group = Group(entry)
         if group ~= last then
-            if group == 1 then
+            if group == 0 then
+                tinsert(grouped, SEPARATORS.profiling)
+            elseif group == 1 then
                 tinsert(grouped, SEPARATORS.graphed)
             elseif group == 2 then
-                if last == 1 then tinsert(grouped, SEPARATORS.others) end
+                if last ~= nil then tinsert(grouped, SEPARATORS.others) end
             else
                 tinsert(grouped, SEPARATORS.tools)
             end
@@ -324,30 +384,36 @@ end
 
 local function LayoutColumns(widths)
     local total = win.table:GetWidth() - win.scrollGutter
+    local mode = CurrentMode()
     local fixed = 0
     for _, column in ipairs(COLUMNS) do
-        fixed = fixed + column.width
+        if ColumnShown(column, mode) then fixed = fixed + column.width end
     end
 
     local x = 0
     for i, column in ipairs(COLUMNS) do
-        local w = column.width
-        if w == 0 then w = math.max(80, total - fixed) end
-        widths[i] = {x, w}
-        x = x + w
+        if ColumnShown(column, mode) then
+            local w = column.width
+            if w == 0 then w = math.max(80, total - fixed) end
+            widths[i] = {x, w}
+            x = x + w
+        else
+            widths[i] = false
+        end
     end
 end
 
 local function PlaceCells(parent, cells, widths, inset)
     for i, cell in ipairs(cells) do
         cell:ClearAllPoints()
-        local x, w = widths[i][1], widths[i][2]
-        if i == 1 then
-            cell:SetPoint("LEFT", parent, "LEFT", x + inset, 0)
-            cell:SetWidth(w - inset - 4)
-        else
-            cell:SetPoint("LEFT", parent, "LEFT", x, 0)
-            cell:SetWidth(w - 4)
+        local slot = widths[i]
+        cell:SetShown(slot ~= false)
+        if slot and i == 1 then
+            cell:SetPoint("LEFT", parent, "LEFT", slot[1] + inset, 0)
+            cell:SetWidth(slot[2] - inset - 4)
+        elseif slot then
+            cell:SetPoint("LEFT", parent, "LEFT", slot[1], 0)
+            cell:SetWidth(slot[2] - 4)
         end
     end
 end
@@ -536,8 +602,13 @@ local function UpdateRows()
     PlaceCells(win.headerBar, win.headerLabels, widths, 6)
     for i, button in ipairs(win.headers) do
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", win.headerBar, "TOPLEFT", widths[i][1], 0)
-        button:SetSize(widths[i][2], HEADER_HEIGHT)
+        if widths[i] then
+            button:SetPoint("TOPLEFT", win.headerBar, "TOPLEFT", widths[i][1], 0)
+            button:SetSize(widths[i][2], HEADER_HEIGHT)
+            button:Show()
+        else
+            button:Hide()
+        end
     end
 
     local offset = SyncScroll(#list, visible)
@@ -611,34 +682,62 @@ local function UpdateStatus()
     win.status:SetText(text)
 end
 
+local function FormatGraphMs(v)
+    return (v > 0 and v < 0.1 and format("%.3f", v) or FormatMs(v)) .. " ms"
+end
+
 local function UpdateGraph()
     local data = BlizzTrackerProfiler.Data
-    local mode = BlizzTrackerProfiler:Get("MODE")
-    local series = {}
-    local total = {
-        ["key"] = TOTAL_KEY,
-        ["label"] = BlizzTrackerProfiler:Trans("LID_TOTAL"),
-        ["color"] = TOTAL_COLOR,
-        ["values"] = mode == "CPU" and data.totalCpu or data.totalMem,
-        ["off"] = not BlizzTrackerProfiler:Get("SHOWTOTAL")
+    local mode = CurrentMode()
+    local both = mode == "BOTH"
+    local cpuAxis = {
+        ["title"] = BlizzTrackerProfiler:Trans("LID_AXISCPU"),
+        ["format"] = FormatGraphMs,
+        ["minimum"] = 0.01
     }
 
-    local legend = {total}
-    if not total.off then tinsert(series, total) end
+    local memAxis = {
+        ["title"] = BlizzTrackerProfiler:Trans("LID_AXISMEM"),
+        ["format"] = FormatMem,
+        ["minimum"] = 64
+    }
 
+    local axes = both and {cpuAxis, memAxis} or {mode == "CPU" and cpuAxis or memAxis}
+    local series = {}
+    local function AddSeries(key, label, color, cpuValues, memValues, off)
+        local main = {
+            ["key"] = key,
+            ["label"] = label,
+            ["color"] = color,
+            ["values"] = mode == "MEM" and memValues or cpuValues,
+            ["off"] = off
+        }
+
+        if not off then
+            tinsert(series, main)
+            if both then
+                tinsert(
+                    series,
+                    {
+                        ["key"] = key,
+                        ["label"] = label,
+                        ["color"] = color,
+                        ["values"] = memValues,
+                        ["axis"] = 2,
+                        ["alpha"] = 0.45,
+                        ["thickness"] = 1
+                    }
+                )
+            end
+        end
+
+        return main
+    end
+
+    local legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTAL"), TOTAL_COLOR, data.totalCpu, data.totalMem, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
     for name, idx in pairs(GetGraphed()) do
         local entry = data.addons[name]
-        if entry then
-            local line = {
-                ["key"] = name,
-                ["label"] = entry.title,
-                ["color"] = PaletteColor(idx),
-                ["values"] = mode == "CPU" and entry.hCpu or entry.hMem
-            }
-
-            tinsert(series, line)
-            tinsert(legend, line)
-        end
+        if entry then tinsert(legend, AddSeries(name, entry.title, PaletteColor(idx), entry.hCpu, entry.hMem, false)) end
     end
 
     win.graph:SetLegend(legend, next(GetGraphed()) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
@@ -649,11 +748,7 @@ local function UpdateGraph()
     end
 
     win.graph.markerLegend:SetText(markers)
-    if mode == "CPU" then
-        win.graph:Render(series, function(v) return (v > 0 and v < 0.1 and format("%.3f", v) or FormatMs(v)) .. " ms" end, 0.01)
-    else
-        win.graph:Render(series, FormatMem, 64)
-    end
+    win.graph:Render(series, axes)
 end
 
 function BlizzTrackerProfiler:IsWindowShown()
@@ -662,13 +757,14 @@ end
 
 function BlizzTrackerProfiler:RefreshWindow()
     if not BlizzTrackerProfiler:IsWindowShown() then return end
+    EnsureSortColumn()
     BuildList()
     UpdateHeader()
     UpdateRows()
     UpdateStatus()
     UpdateGraph()
     win.pause:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler.Data.paused and "LID_RESUME" or "LID_PAUSE"))
-    win.mode:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler:Get("MODE") == "CPU" and "LID_MODECPU" or "LID_MODEMEM"))
+    win.mode:SetText(BlizzTrackerProfiler:Trans(MODES[CurrentMode()].label))
     win.total:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler:Get("SHOWTOTAL") and "LID_HIDETOTAL" or "LID_SHOWTOTAL"))
 end
 
@@ -752,7 +848,7 @@ local function CreateSearch()
         search = CreateFrame("EditBox", "BlizzTrackerProfilerSearch", win.body, "InputBoxTemplate")
     end
 
-    search:SetSize(180, 20)
+    search:SetSize(154, 20)
     search:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", -4, -3)
     search:SetAutoFocus(false)
     if search.Instructions then search.Instructions:SetText(BlizzTrackerProfiler:Trans("LID_SEARCH")) end
@@ -842,10 +938,10 @@ function BlizzTrackerProfiler:InitWindow()
     win.clear = AddToolbarButton("LID_CLEAR", 84, win.pause, function() BlizzTrackerProfiler:ClearHistory() end)
     win.mode = AddToolbarButton(
         "LID_MODECPU",
-        96,
+        112,
         win.clear,
         function()
-            BlizzTrackerProfiler:Set("MODE", BlizzTrackerProfiler:Get("MODE") == "CPU" and "MEM" or "CPU")
+            BlizzTrackerProfiler:Set("MODE", MODES[CurrentMode()].next)
             BlizzTrackerProfiler:RefreshWindow()
         end
     )
