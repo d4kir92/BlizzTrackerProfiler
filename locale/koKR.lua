@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("koKR", "LID_PROFILING_TT", "자체 프로파일�
 BlizzTrackerProfiler:AddTrans("koKR", "LID_RECORDING", "기록")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_RESUME", "재개")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_ROWHINT", "클릭하여 그래프에서 이 애드온을 표시하거나 숨깁니다")
+BlizzTrackerProfiler:AddTrans("koKR", "LID_RUNTIME", "실행 시간: %s   그래프: %s")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_SETTINGS", "설정")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_SHOWTOTAL", "전체 표시")
 BlizzTrackerProfiler:AddTrans("koKR", "LID_STATUSADDONS", "애드온: %s")

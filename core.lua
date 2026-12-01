@@ -196,6 +196,7 @@ function BlizzTrackerProfiler:ClearHistory()
     data.totalMem = {}
     data.events = {}
     data.count = 0
+    data.startTime = nil
     data.max = BlizzTrackerProfiler:Get("HISTORY")
     for _, entry in pairs(data.addons) do
         entry.hCpu = {}
@@ -241,6 +242,7 @@ function BlizzTrackerProfiler:Sample()
     data.count = data.count + 1
     local idx = (data.count - 1) % data.max + 1
     data.times[idx] = now
+    if data.startTime == nil then data.startTime = now end
     local totalMem = 0
     local toolCpu = 0
     for _, name in ipairs(data.order) do

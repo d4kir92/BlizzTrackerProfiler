@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("zhCN", "LID_PROFILING_TT", "自身分析器正在
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_RECORDING", "记录")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_RESUME", "继续")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_ROWHINT", "点击在图表中显示或隐藏此插件")
+BlizzTrackerProfiler:AddTrans("zhCN", "LID_RUNTIME", "运行时间：%s   图表：%s")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_SETTINGS", "设置")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_SHOWTOTAL", "显示总计")
 BlizzTrackerProfiler:AddTrans("zhCN", "LID_STATUSADDONS", "插件：%s")

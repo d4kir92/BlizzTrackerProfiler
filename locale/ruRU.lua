@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("ruRU", "LID_PROFILING_TT", "Аддоны с за�
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_RECORDING", "Запись")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_RESUME", "Продолжить")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_ROWHINT", "Нажмите, чтобы показать или скрыть аддон на графике")
+BlizzTrackerProfiler:AddTrans("ruRU", "LID_RUNTIME", "Работает: %s   График: %s")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_SETTINGS", "Настройки")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_SHOWTOTAL", "Показать общее")
 BlizzTrackerProfiler:AddTrans("ruRU", "LID_STATUSADDONS", "Аддоны: %s")

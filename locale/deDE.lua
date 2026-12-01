@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("deDE", "LID_PROFILING_TT", "Addons, deren eigener
 BlizzTrackerProfiler:AddTrans("deDE", "LID_RECORDING", "Aufzeichnung")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_RESUME", "Fortsetzen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_ROWHINT", "Klicken, um dieses Addon im Graph ein- oder auszublenden")
+BlizzTrackerProfiler:AddTrans("deDE", "LID_RUNTIME", "Läuft: %s   Graph: %s")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_SETTINGS", "Einstellungen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_SHOWTOTAL", "Gesamt anzeigen")
 BlizzTrackerProfiler:AddTrans("deDE", "LID_STATUSADDONS", "AddOns: %s")

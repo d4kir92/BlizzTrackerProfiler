@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("enUS", "LID_PROFILING_TT", "Addons whose own prof
 BlizzTrackerProfiler:AddTrans("enUS", "LID_RECORDING", "Recording")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_RESUME", "Resume")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_ROWHINT", "Click to show or hide this addon in the graph")
+BlizzTrackerProfiler:AddTrans("enUS", "LID_RUNTIME", "Running: %s   Graph: %s")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_SETTINGS", "Settings")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_SHOWTOTAL", "Show total")
 BlizzTrackerProfiler:AddTrans("enUS", "LID_STATUSADDONS", "AddOns: %s")

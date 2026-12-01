@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("esMX", "LID_PROFILING_TT", "Los addons cuyo propi
 BlizzTrackerProfiler:AddTrans("esMX", "LID_RECORDING", "Grabación")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_RESUME", "Reanudar")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_ROWHINT", "Haz clic para mostrar u ocultar este addon en la gráfica")
+BlizzTrackerProfiler:AddTrans("esMX", "LID_RUNTIME", "En marcha: %s   Gráfica: %s")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_SETTINGS", "Opciones")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_SHOWTOTAL", "Mostrar total")
 BlizzTrackerProfiler:AddTrans("esMX", "LID_STATUSADDONS", "Addons: %s")

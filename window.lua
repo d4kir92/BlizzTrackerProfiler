@@ -679,6 +679,14 @@ local function UpdateRows()
     end
 end
 
+local function FormatDuration(seconds)
+    seconds = math.max(0, math.floor(seconds + 0.5))
+    if seconds < 60 then return format("%ds", seconds) end
+    if seconds < 3600 then return format("%dm %02ds", math.floor(seconds / 60), seconds % 60) end
+
+    return format("%dh %02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+end
+
 local function UpdateStatus()
     local data = BlizzTrackerProfiler.Data
     local text = ""
@@ -699,6 +707,14 @@ local function UpdateStatus()
     text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, counted)
     if data.paused then text = text .. "   |cffff4040" .. BlizzTrackerProfiler:Trans("LID_PAUSED") .. "|r" end
     win.status:SetText(text)
+    local n = BlizzTrackerProfiler:GetSampleCount()
+    if n > 0 and data.startTime then
+        local newest = data.times[BlizzTrackerProfiler:GetIndex(n)]
+        local oldest = data.times[BlizzTrackerProfiler:GetIndex(1)]
+        win.runtime:SetText(BlizzTrackerProfiler:Trans("LID_RUNTIME", nil, FormatDuration(newest - data.startTime), FormatDuration(newest - oldest)))
+    else
+        win.runtime:SetText("")
+    end
 end
 
 local function FormatGraphMs(v)
@@ -987,6 +1003,11 @@ function BlizzTrackerProfiler:InitWindow()
 
     win.settings = AddToolbarButton("LID_SETTINGS", 96, win.reset, function() BlizzTrackerProfiler:ToggleSettings() end)
     win.search = CreateSearch()
+    win.runtime = win.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.runtime:SetPoint("LEFT", win.settings, "RIGHT", 8, 0)
+    win.runtime:SetPoint("RIGHT", win.search, "LEFT", -12, 0)
+    win.runtime:SetJustifyH("RIGHT")
+    win.runtime:SetWordWrap(false)
     win.graph = BlizzTrackerProfiler:CreateGraph(win.body)
     win.graph:SetPoint("TOPLEFT", win.body, "TOPLEFT", 0, -(TOOLBAR_HEIGHT + GAP))
     win.graph:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", 0, -(TOOLBAR_HEIGHT + GAP))

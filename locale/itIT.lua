@@ -79,6 +79,7 @@ BlizzTrackerProfiler:AddTrans("itIT", "LID_PROFILING_TT", "Gli addon con il prop
 BlizzTrackerProfiler:AddTrans("itIT", "LID_RECORDING", "Registrazione")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_RESUME", "Riprendi")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_ROWHINT", "Clicca per mostrare o nascondere questo addon nel grafico")
+BlizzTrackerProfiler:AddTrans("itIT", "LID_RUNTIME", "Attivo: %s   Grafico: %s")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_SETTINGS", "Opzioni")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_SHOWTOTAL", "Mostra totale")
 BlizzTrackerProfiler:AddTrans("itIT", "LID_STATUSADDONS", "Addon: %s")
