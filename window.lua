@@ -6,7 +6,6 @@ local GAP = 6
 local SWATCH = 10
 local DEFAULT_WIDTH = 900
 local DEFAULT_HEIGHT = 600
-local MAX_GRAPHED = 20
 local WHEEL_ROWS = 3
 local TOTAL_COLOR = {1, 0.82, 0}
 local TOTAL_KEY = "__TOTAL__"
@@ -99,8 +98,21 @@ local COLUMNS = {
 
 local win = nil
 local list = {}
-local SEPARATOR = {
-    ["separator"] = true
+local SEPARATORS = {
+    ["graphed"] = {
+        ["separator"] = true,
+        ["label"] = "LID_GRAPHED",
+        ["tooltip"] = "LID_GRAPHED_TT"
+    },
+    ["others"] = {
+        ["separator"] = true,
+        ["label"] = "LID_OTHERS"
+    },
+    ["tools"] = {
+        ["separator"] = true,
+        ["label"] = "LID_TOOLS",
+        ["tooltip"] = "LID_TOOLS_TT"
+    }
 }
 local function SetColor(texture, r, g, b, a)
     if texture.SetColorTexture then
@@ -190,11 +202,36 @@ local function GetGraphed()
     return BTPTAB["GRAPHED"]
 end
 
+local function PaletteColor(idx)
+    if PALETTE[idx] == nil then
+        local h = (idx * 0.618034) % 1 * 6
+        local s = idx % 2 == 0 and 0.55 or 0.75
+        local f = h - math.floor(h)
+        local p, q, t = 1 - s, 1 - s * f, 1 - s * (1 - f)
+        local sector = math.floor(h)
+        if sector == 0 then
+            PALETTE[idx] = {1, t, p}
+        elseif sector == 1 then
+            PALETTE[idx] = {q, 1, p}
+        elseif sector == 2 then
+            PALETTE[idx] = {p, 1, t}
+        elseif sector == 3 then
+            PALETTE[idx] = {p, q, 1}
+        elseif sector == 4 then
+            PALETTE[idx] = {t, p, 1}
+        else
+            PALETTE[idx] = {1, p, q}
+        end
+    end
+
+    return PALETTE[idx]
+end
+
 local function GraphColor(name)
     local idx = GetGraphed()[name]
     if idx == nil then return nil end
 
-    return PALETTE[idx]
+    return PaletteColor(idx)
 end
 
 local function ToggleGraphed(name)
@@ -212,13 +249,12 @@ local function ToggleGraphed(name)
             end
         end
 
-        for i = 1, MAX_GRAPHED do
-            if not used[i] then
-                graphed[name] = i
-
-                return
-            end
+        local i = 1
+        while used[i] do
+            i = i + 1
         end
+
+        graphed[name] = i
     end
 end
 
@@ -233,10 +269,19 @@ local function BuildList()
 
     local key = BlizzTrackerProfiler:Get("SORTKEY")
     local asc = BlizzTrackerProfiler:Get("SORTASC")
+    local graphed = GetGraphed()
+    local function Group(entry)
+        if graphed[entry.name] then return 1 end
+        if entry.tool then return 3 end
+
+        return 2
+    end
+
     table.sort(
         list,
         function(a, b)
-            if a.tool ~= b.tool then return not a.tool end
+            local ga, gb = Group(a), Group(b)
+            if ga ~= gb then return ga < gb end
             if key == "name" then
                 if asc then return a.plain < b.plain end
 
@@ -252,11 +297,28 @@ local function BuildList()
         end
     )
 
-    for i, entry in ipairs(list) do
-        if entry.tool then
-            tinsert(list, i, SEPARATOR)
-            break
+    local grouped = {}
+    local last = nil
+    for _, entry in ipairs(list) do
+        local group = Group(entry)
+        if group ~= last then
+            if group == 1 then
+                tinsert(grouped, SEPARATORS.graphed)
+            elseif group == 2 then
+                if last == 1 then tinsert(grouped, SEPARATORS.others) end
+            else
+                tinsert(grouped, SEPARATORS.tools)
+            end
+
+            last = group
         end
+
+        tinsert(grouped, entry)
+    end
+
+    wipe(list)
+    for i, entry in ipairs(grouped) do
+        list[i] = entry
     end
 end
 
@@ -314,7 +376,13 @@ local function ShowRowTooltip(row)
     if entry == nil then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     if entry.separator then
-        GameTooltip:SetText(BlizzTrackerProfiler:Trans("LID_TOOLS_TT"), 1, 1, 1, 1, true)
+        if entry.tooltip == nil then
+            GameTooltip:Hide()
+
+            return
+        end
+
+        GameTooltip:SetText(BlizzTrackerProfiler:Trans(entry.tooltip), 1, 1, 1, 1, true)
         GameTooltip:Show()
 
         return
@@ -483,7 +551,7 @@ local function UpdateRows()
             end
 
             SetColor(row.swatch, 1, 1, 1, 0)
-            row.dividerLabel:SetText(BlizzTrackerProfiler:Trans("LID_TOOLS"))
+            row.dividerLabel:SetText(BlizzTrackerProfiler:Trans(entry.label))
             row.divider:Show()
             row.dividerBg:Show()
             row.dividerLabel:Show()
@@ -564,7 +632,7 @@ local function UpdateGraph()
             local line = {
                 ["key"] = name,
                 ["label"] = entry.title,
-                ["color"] = PALETTE[idx],
+                ["color"] = PaletteColor(idx),
                 ["values"] = mode == "CPU" and entry.hCpu or entry.hMem
             }
 
