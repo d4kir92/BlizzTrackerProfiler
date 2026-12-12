@@ -1,5 +1,5 @@
 ## Interface: 11509
-## Version: 0.1.8
+## Version: 0.1.9
 ## Title: BlizzTrackerProfiler by |cff55d2ffD4KiR |T132115:16:16:0:0|t
 ## Notes: Tracks CPU and memory of all addons with a timeline graph
 ## Notes-deDE: Zeichnet CPU und Arbeitsspeicher aller Addons mit Zeitverlauf auf
