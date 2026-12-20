@@ -7,6 +7,8 @@ local IsAddOnLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or _G["IsAddOnLoaded"]
 local UpdateAddOnMemoryUsage = _G["UpdateAddOnMemoryUsage"]
 local GetAddOnMemoryUsage = _G["GetAddOnMemoryUsage"]
 local GetTime = _G["GetTime"]
+local C_ChatInfo = _G["C_ChatInfo"]
+local hooksecurefunc = _G["hooksecurefunc"]
 local Metric = Enum and Enum.AddOnProfilerMetric
 BlizzTrackerProfiler.Defaults = {
     ["INTERVAL"] = 1,
@@ -93,7 +95,138 @@ BlizzTrackerProfiler.Data = {
     ["max"] = 300,
     ["lastMem"] = 0,
     ["paused"] = false,
+    ["net"] = {
+        ["prefixes"] = {},
+        ["order"] = {},
+        ["totalRate"] = {},
+        ["totalBytesRate"] = {},
+        ["winTx"] = 0,
+        ["winRx"] = 0,
+        ["winTxBytes"] = 0,
+        ["winRxBytes"] = 0,
+        ["txTotal"] = 0,
+        ["rxTotal"] = 0,
+        ["txBytesTotal"] = 0,
+        ["rxBytesTotal"] = 0,
+        ["txRate"] = 0,
+        ["rxRate"] = 0,
+        ["msgRate"] = 0,
+        ["byteRate"] = 0,
+        ["lastSample"] = 0,
+    },
 }
+
+local KNOWN_PREFIXES = {
+    ["D4LibErr"] = "D4Lib",
+    ["D4VERSION"] = "D4Lib",
+    ["GHBridge"] = "GuildHelper",
+    ["GHFeedShare"] = "GuildHelper",
+    ["GuildHelper"] = "GuildHelper",
+    ["GuildHelperFB"] = "GuildHelper",
+    ["MapUtils"] = "MapUtils",
+}
+
+local function PrefixLabel(prefix)
+    local owner = KNOWN_PREFIXES[prefix]
+    if owner == nil and string.sub(prefix, -8) == "D4PREFIX" then
+        owner = string.sub(prefix, 1, -9)
+    end
+
+    if owner and owner ~= "" and owner ~= prefix then return prefix .. " |cff888888(" .. owner .. ")|r" end
+
+    return prefix
+end
+
+local function EnsureNetPrefix(prefix)
+    local net = BlizzTrackerProfiler.Data.net
+    local entry = net.prefixes[prefix]
+    if entry ~= nil then return entry end
+    local title = PrefixLabel(prefix)
+    entry = {
+        ["name"] = prefix,
+        ["title"] = title,
+        ["plain"] = string.lower(gsub(gsub(title, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")),
+        ["channels"] = {},
+        ["winTx"] = 0,
+        ["winRx"] = 0,
+        ["winTxBytes"] = 0,
+        ["winRxBytes"] = 0,
+        ["txTotal"] = 0,
+        ["rxTotal"] = 0,
+        ["txBytesTotal"] = 0,
+        ["rxBytesTotal"] = 0,
+        ["txRate"] = 0,
+        ["rxRate"] = 0,
+        ["msgRate"] = 0,
+        ["byteRate"] = 0,
+        ["peakRate"] = 0,
+        ["totalMsgs"] = 0,
+        ["totalBytes"] = 0,
+        ["hNet"] = {},
+        ["hNetBytes"] = {},
+    }
+
+    net.prefixes[prefix] = entry
+    tinsert(net.order, prefix)
+    return entry
+end
+
+local function RecordNetMessage(isTx, prefix, message, chatType)
+    local data = BlizzTrackerProfiler.Data
+    if data.paused then return end
+    if not BlizzTrackerProfiler:CanAccessValues(prefix, message, chatType) then return end
+    if type(prefix) ~= "string" or prefix == "" then return end
+    local bytes = #prefix + (type(message) == "string" and #message or 0)
+    local entry = EnsureNetPrefix(prefix)
+    local net = data.net
+    if isTx then
+        entry.winTx = entry.winTx + 1
+        entry.winTxBytes = entry.winTxBytes + bytes
+        entry.txTotal = entry.txTotal + 1
+        entry.txBytesTotal = entry.txBytesTotal + bytes
+        net.winTx = net.winTx + 1
+        net.winTxBytes = net.winTxBytes + bytes
+        net.txTotal = net.txTotal + 1
+        net.txBytesTotal = net.txBytesTotal + bytes
+    else
+        entry.winRx = entry.winRx + 1
+        entry.winRxBytes = entry.winRxBytes + bytes
+        entry.rxTotal = entry.rxTotal + 1
+        entry.rxBytesTotal = entry.rxBytesTotal + bytes
+        net.winRx = net.winRx + 1
+        net.winRxBytes = net.winRxBytes + bytes
+        net.rxTotal = net.rxTotal + 1
+        net.rxBytesTotal = net.rxBytesTotal + bytes
+    end
+
+    if type(chatType) == "string" and chatType ~= "" then
+        entry.channels[chatType] = (entry.channels[chatType] or 0) + 1
+    end
+end
+
+local function HookAddonMessages()
+    if BlizzTrackerProfiler.netHooked then return end
+    BlizzTrackerProfiler.netHooked = true
+    if type(hooksecurefunc) == "function" then
+        if C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function" then
+            hooksecurefunc(C_ChatInfo, "SendAddonMessage", function(prefix, message, chatType)
+                RecordNetMessage(true, prefix, message, chatType)
+            end)
+        end
+
+        if C_ChatInfo and type(C_ChatInfo.SendAddonMessageLogged) == "function" then
+            hooksecurefunc(C_ChatInfo, "SendAddonMessageLogged", function(prefix, message, chatType)
+                RecordNetMessage(true, prefix, message, chatType)
+            end)
+        end
+
+        if (C_ChatInfo == nil or C_ChatInfo.SendAddonMessage == nil) and type(_G["SendAddonMessage"]) == "function" then
+            hooksecurefunc("SendAddonMessage", function(prefix, message, chatType)
+                RecordNetMessage(true, prefix, message, chatType)
+            end)
+        end
+    end
+end
 
 local function Readable(value)
     if value == nil then return nil end
@@ -205,6 +338,25 @@ function BlizzTrackerProfiler:ClearHistory()
         entry.memRate = nil
     end
 
+    local net = data.net
+    net.prefixes = {}
+    net.order = {}
+    net.totalRate = {}
+    net.totalBytesRate = {}
+    net.winTx = 0
+    net.winRx = 0
+    net.winTxBytes = 0
+    net.winRxBytes = 0
+    net.txTotal = 0
+    net.rxTotal = 0
+    net.txBytesTotal = 0
+    net.rxBytesTotal = 0
+    net.txRate = 0
+    net.rxRate = 0
+    net.msgRate = 0
+    net.byteRate = 0
+    net.lastSample = 0
+
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
 
@@ -300,6 +452,36 @@ function BlizzTrackerProfiler:Sample()
     data.totalMem[idx] = totalMem
     data.memSum = totalMem
     data.lua = collectgarbage("count")
+    local net = data.net
+    local netDt = net.lastSample > 0 and math.max(0.1, now - net.lastSample) or math.max(0.1, BlizzTrackerProfiler:Get("INTERVAL") or 1)
+    net.lastSample = now
+    for _, prefix in ipairs(net.order) do
+        local entry = net.prefixes[prefix]
+        entry.txRate = entry.winTx / netDt
+        entry.rxRate = entry.winRx / netDt
+        entry.msgRate = (entry.winTx + entry.winRx) / netDt
+        entry.byteRate = (entry.winTxBytes + entry.winRxBytes) / netDt
+        entry.totalMsgs = entry.txTotal + entry.rxTotal
+        entry.totalBytes = (entry.txBytesTotal + entry.rxBytesTotal) / 1024
+        if entry.msgRate > entry.peakRate then entry.peakRate = entry.msgRate end
+        entry.hNet[idx] = entry.msgRate
+        entry.hNetBytes[idx] = entry.byteRate
+        entry.winTx = 0
+        entry.winRx = 0
+        entry.winTxBytes = 0
+        entry.winRxBytes = 0
+    end
+
+    net.txRate = net.winTx / netDt
+    net.rxRate = net.winRx / netDt
+    net.msgRate = (net.winTx + net.winRx) / netDt
+    net.byteRate = (net.winTxBytes + net.winRxBytes) / netDt
+    net.totalRate[idx] = net.msgRate
+    net.totalBytesRate[idx] = net.byteRate
+    net.winTx = 0
+    net.winRx = 0
+    net.winTxBytes = 0
+    net.winRxBytes = 0
     TrimEvents()
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
@@ -356,6 +538,15 @@ local function SafeText(value)
     return tostring(value)
 end
 
+local loginWarned = false
+
+function BlizzTrackerProfiler:PrintLoginWarning()
+    local border = "|cFFFF3333==============================|r"
+    print(border)
+    BlizzTrackerProfiler:WARN("|r|cFFFF3333" .. BlizzTrackerProfiler:Trans("LID_LOGINWARN_TITLE") .. "|r |cFFFFCC00" .. BlizzTrackerProfiler:Trans("LID_LOGINWARN_TEXT") .. "|r")
+    print(border)
+end
+
 function BlizzTrackerProfiler:OnInitialize(event, ...)
     if event == "ADDON_LOADED" then
         local addonName = ...
@@ -366,6 +557,7 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
             BlizzTrackerProfiler:InitSettings()
             BlizzTrackerProfiler:InitMinimapButton()
             BlizzTrackerProfiler:RefreshAddonList()
+            HookAddonMessages()
             BlizzTrackerProfiler:RestartTicker()
         elseif addonName == "Blizzard_WorldMap" then
             HookWorldMap()
@@ -387,6 +579,17 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
         BlizzTrackerProfiler:AddEvent("ENC_END", SafeText(encounterName))
     elseif event == "PLAYER_ENTERING_WORLD" then
         BlizzTrackerProfiler:AddEvent("LOADING", SafeText(GetRealZoneText and GetRealZoneText()))
+        if not loginWarned then
+            loginWarned = true
+            if C_Timer and C_Timer.After then
+                C_Timer.After(3, function() BlizzTrackerProfiler:PrintLoginWarning() end)
+            else
+                BlizzTrackerProfiler:PrintLoginWarning()
+            end
+        end
+    elseif event == "CHAT_MSG_ADDON" or event == "CHAT_MSG_ADDON_LOGGED" then
+        local prefix, message, chatType = ...
+        RecordNetMessage(false, prefix, message, chatType)
     end
 end
 
@@ -398,4 +601,6 @@ f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 BlizzTrackerProfiler:RegisterEvent(f, "ENCOUNTER_START")
 BlizzTrackerProfiler:RegisterEvent(f, "ENCOUNTER_END")
+BlizzTrackerProfiler:RegisterEvent(f, "CHAT_MSG_ADDON")
+BlizzTrackerProfiler:RegisterEvent(f, "CHAT_MSG_ADDON_LOGGED")
 f:SetScript("OnEvent", BlizzTrackerProfiler.OnInitialize)

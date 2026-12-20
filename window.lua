@@ -113,6 +113,70 @@ local COLUMNS = {
         ["width"] = 76,
         ["format"] = "rate"
     },
+    {
+        ["key"] = "msgRate",
+        ["label"] = "LID_COL_MSGRATE",
+        ["tooltip"] = "LID_COL_MSGRATE_TT",
+        ["width"] = 66,
+        ["format"] = "mps",
+        ["net"] = true
+    },
+    {
+        ["key"] = "txRate",
+        ["label"] = "LID_COL_TXRATE",
+        ["tooltip"] = "LID_COL_TXRATE_TT",
+        ["width"] = 62,
+        ["format"] = "mps",
+        ["net"] = true
+    },
+    {
+        ["key"] = "rxRate",
+        ["label"] = "LID_COL_RXRATE",
+        ["tooltip"] = "LID_COL_RXRATE_TT",
+        ["width"] = 62,
+        ["format"] = "mps",
+        ["net"] = true
+    },
+    {
+        ["key"] = "peakRate",
+        ["label"] = "LID_COL_NETPEAK",
+        ["tooltip"] = "LID_COL_NETPEAK_TT",
+        ["width"] = 68,
+        ["format"] = "mps",
+        ["net"] = true
+    },
+    {
+        ["key"] = "byteRate",
+        ["label"] = "LID_COL_BYTERATE",
+        ["tooltip"] = "LID_COL_BYTERATE_TT",
+        ["width"] = 76,
+        ["format"] = "bps",
+        ["net"] = true
+    },
+    {
+        ["key"] = "txTotal",
+        ["label"] = "LID_COL_TXTOTAL",
+        ["tooltip"] = "LID_COL_TXTOTAL_TT",
+        ["width"] = 60,
+        ["format"] = "int",
+        ["net"] = true
+    },
+    {
+        ["key"] = "rxTotal",
+        ["label"] = "LID_COL_RXTOTAL",
+        ["tooltip"] = "LID_COL_RXTOTAL_TT",
+        ["width"] = 60,
+        ["format"] = "int",
+        ["net"] = true
+    },
+    {
+        ["key"] = "totalBytes",
+        ["label"] = "LID_COL_NETBYTES",
+        ["tooltip"] = "LID_COL_NETBYTES_TT",
+        ["width"] = 74,
+        ["format"] = "mem",
+        ["net"] = true
+    },
 }
 
 local MODES = {
@@ -127,14 +191,22 @@ local MODES = {
         ["sort"] = "mem"
     },
     ["BOTH"] = {
-        ["next"] = "CPU",
+        ["next"] = "NET",
         ["label"] = "LID_MODEBOTH",
         ["sort"] = "cpu"
+    },
+    ["NET"] = {
+        ["next"] = "CPU",
+        ["label"] = "LID_MODENET",
+        ["sort"] = "msgRate"
     }
 }
 
 local function ColumnShown(column, mode)
-    if column.key == "name" or mode == "BOTH" then return true end
+    if column.key == "name" then return true end
+    if mode == "NET" then return column.net == true end
+    if column.net then return false end
+    if mode == "BOTH" then return true end
     if mode == "CPU" then return column.cpu == true end
 
     return not column.cpu
@@ -215,6 +287,21 @@ local function FormatRate(v)
     return format("%.1f KB/s", v)
 end
 
+local function FormatMps(v)
+    if v == nil then return "-" end
+    if v >= 100 then return format("%.0f/s", v) end
+    if v >= 10 then return format("%.1f/s", v) end
+
+    return format("%.2f/s", v)
+end
+
+local function FormatBps(v)
+    if v == nil then return "-" end
+    if v >= 1024 then return format("%.1f KB/s", v / 1024) end
+
+    return format("%.0f B/s", v)
+end
+
 local FORMATTERS = {
     ["ms"] = FormatMs,
     ["pct"] = function(v)
@@ -229,6 +316,8 @@ local FORMATTERS = {
     end,
     ["mem"] = FormatMem,
     ["rate"] = FormatRate,
+    ["mps"] = FormatMps,
+    ["bps"] = FormatBps,
 }
 
 local function ValueColor(column, v)
@@ -261,15 +350,24 @@ local function ValueColor(column, v)
         if v >= 100 then return 1, 0.3, 0.3 end
         if v >= 10 then return 1, 0.8, 0.2 end
         if v < 0.05 then return 0.6, 0.6, 0.6 end
+    elseif f == "mps" then
+        if v >= 5 then return 1, 0.3, 0.3 end
+        if v >= 1 then return 1, 0.8, 0.2 end
+        if v < 0.05 then return 0.6, 0.6, 0.6 end
+    elseif f == "bps" then
+        if v >= 1024 then return 1, 0.3, 0.3 end
+        if v >= 256 then return 1, 0.8, 0.2 end
+        if v < 1 then return 0.6, 0.6, 0.6 end
     end
 
     return 1, 1, 1
 end
 
-local function GetGraphed()
-    BTPTAB["GRAPHED"] = BTPTAB["GRAPHED"] or {}
+local function GetGraphed(mode)
+    local key = (mode or CurrentMode()) == "NET" and "GRAPHED_NET" or "GRAPHED"
+    BTPTAB[key] = BTPTAB[key] or {}
 
-    return BTPTAB["GRAPHED"]
+    return BTPTAB[key]
 end
 
 local function PaletteColor(idx)
@@ -305,14 +403,15 @@ local function GraphColor(name)
 end
 
 local function ToggleGraphed(name)
-    local graphed = GetGraphed()
+    local mode = CurrentMode()
+    local graphed = GetGraphed(mode)
     if graphed[name] then
         graphed[name] = nil
     else
-        local addons = BlizzTrackerProfiler.Data.addons
+        local pool = mode == "NET" and BlizzTrackerProfiler.Data.net.prefixes or BlizzTrackerProfiler.Data.addons
         local used = {}
         for other, idx in pairs(graphed) do
-            if addons[other] == nil then
+            if pool[other] == nil then
                 graphed[other] = nil
             else
                 used[idx] = true
@@ -330,26 +429,37 @@ end
 
 local function BuildList()
     local data = BlizzTrackerProfiler.Data
+    local mode = CurrentMode()
+    local isNet = mode == "NET"
     local filter = win and win.search and string.lower(strtrim(win.search:GetText() or "")) or ""
     wipe(list)
-    for _, name in ipairs(data.order) do
-        local entry = data.addons[name]
-        if filter == "" or string.find(entry.plain, filter, 1, true) or string.find(string.lower(name), filter, 1, true) then tinsert(list, entry) end
+    if isNet then
+        for _, prefix in ipairs(data.net.order) do
+            local entry = data.net.prefixes[prefix]
+            if filter == "" or string.find(entry.plain, filter, 1, true) or string.find(string.lower(prefix), filter, 1, true) then tinsert(list, entry) end
+        end
+    else
+        for _, name in ipairs(data.order) do
+            local entry = data.addons[name]
+            if filter == "" or string.find(entry.plain, filter, 1, true) or string.find(string.lower(name), filter, 1, true) then tinsert(list, entry) end
+        end
     end
 
     local key = BlizzTrackerProfiler:Get("SORTKEY")
     local asc = BlizzTrackerProfiler:Get("SORTASC")
-    local graphed = GetGraphed()
+    local graphed = GetGraphed(mode)
     local profiling = {}
-    for _, entry in ipairs(list) do
-        local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
-        if addonProfiler and addonProfiler.IsActive() then profiling[entry.name] = true end
+    if not isNet then
+        for _, entry in ipairs(list) do
+            local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+            if addonProfiler and addonProfiler.IsActive() then profiling[entry.name] = true end
+        end
     end
 
     local function Group(entry)
         if profiling[entry.name] then return 0 end
         if graphed[entry.name] then return 1 end
-        if entry.tool then return 3 end
+        if not isNet and entry.tool then return 3 end
 
         return 2
     end
@@ -438,11 +548,13 @@ local function PlaceCells(parent, cells, widths, inset)
 end
 
 local function UpdateHeader()
+    local mode = CurrentMode()
     local key = BlizzTrackerProfiler:Get("SORTKEY")
     local asc = BlizzTrackerProfiler:Get("SORTASC")
     for i, column in ipairs(COLUMNS) do
         local button = win.headers[i]
-        local text = BlizzTrackerProfiler:Trans(column.label)
+        local labelKey = (column.key == "name" and mode == "NET") and "LID_COL_PREFIX" or column.label
+        local text = BlizzTrackerProfiler:Trans(labelKey)
         if column.key == key then
             if asc then
                 text = text .. " |cffffd100+|r"
@@ -475,16 +587,31 @@ local function ShowRowTooltip(row)
 
     GameTooltip:AddLine(entry.title, 1, 1, 1)
     if entry.title ~= entry.name then GameTooltip:AddLine(entry.name, 0.6, 0.6, 0.6) end
+    local mode = CurrentMode()
+    local isNet = mode == "NET"
     for i = 2, #COLUMNS do
         local column = COLUMNS[i]
-        if not column.cpu or BlizzTrackerProfiler:HasProfiler() then
+        if (isNet and column.net) or (not isNet and not column.net and (not column.cpu or BlizzTrackerProfiler:HasProfiler())) then
             local v = entry[column.key]
             local r, g, b = ValueColor(column, v)
             GameTooltip:AddDoubleLine(BlizzTrackerProfiler:Trans(column.tooltip), FORMATTERS[column.format](v), 0.9, 0.82, 0.5, r, g, b)
         end
     end
 
-    local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+    if isNet and type(entry.channels) == "table" and next(entry.channels) ~= nil then
+        local chans = {}
+        for ch in pairs(entry.channels) do
+            tinsert(chans, ch)
+        end
+
+        table.sort(chans)
+        GameTooltip:AddLine(" ")
+        for _, ch in ipairs(chans) do
+            GameTooltip:AddDoubleLine(ch, tostring(entry.channels[ch]), 0.65, 0.85, 1, 1, 1, 1)
+        end
+    end
+
+    local addonProfiler = not isNet and BlizzTrackerProfiler:GetAddonProfiler(entry.name) or nil
     if addonProfiler then
         GameTooltip:AddLine(" ")
         local running = addonProfiler.IsActive()
@@ -575,7 +702,7 @@ local function CreateRow(index)
         function(sel, button)
             if sel.entry == nil or sel.entry.separator then return end
             if button == "RightButton" then
-                ShowProfilerMenu(sel)
+                if CurrentMode() ~= "NET" then ShowProfilerMenu(sel) end
 
                 return
             end
@@ -660,7 +787,7 @@ local function UpdateRows()
                 SetColor(row.swatch, 1, 1, 1, 0.1)
             end
 
-            local addonProfiler = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+            local addonProfiler = CurrentMode() ~= "NET" and BlizzTrackerProfiler:GetAddonProfiler(entry.name) or nil
             row.cells[1]:SetText((addonProfiler and addonProfiler.IsActive()) and (entry.title .. " |cff40ff40[P]|r") or entry.title)
             for c = 2, #COLUMNS do
                 local column = COLUMNS[c]
@@ -689,22 +816,31 @@ end
 
 local function UpdateStatus()
     local data = BlizzTrackerProfiler.Data
+    local mode = CurrentMode()
     local text = ""
-    if BlizzTrackerProfiler:HasProfiler() then
-        local share = nil
-        if data.overall and data.app and data.app > 0 then share = data.overall / data.app * 100 end
-        text = BlizzTrackerProfiler:Trans("LID_STATUSCPU", nil, FormatMs(data.overall), share and format("%.1f%%", share) or "-", FormatMs(data.app))
+    if mode == "NET" then
+        local net = data.net
+        local totalKb = (net.txBytesTotal + net.rxBytesTotal) / 1024
+        text = BlizzTrackerProfiler:Trans("LID_STATUSNET", nil, FormatMps(net.msgRate), tostring(net.txTotal), tostring(net.rxTotal), FormatMem(totalKb))
+        text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSPREFIXES", nil, #net.order)
     else
-        text = "|cffff8080" .. BlizzTrackerProfiler:Trans("LID_NOPROFILER") .. "|r"
+        if BlizzTrackerProfiler:HasProfiler() then
+            local share = nil
+            if data.overall and data.app and data.app > 0 then share = data.overall / data.app * 100 end
+            text = BlizzTrackerProfiler:Trans("LID_STATUSCPU", nil, FormatMs(data.overall), share and format("%.1f%%", share) or "-", FormatMs(data.app))
+        else
+            text = "|cffff8080" .. BlizzTrackerProfiler:Trans("LID_NOPROFILER") .. "|r"
+        end
+
+        text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSMEM", nil, FormatMem(data.memSum), FormatMem(data.lua))
+        local counted = 0
+        for _, name in ipairs(data.order) do
+            if not data.addons[name].tool then counted = counted + 1 end
+        end
+
+        text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, counted)
     end
 
-    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSMEM", nil, FormatMem(data.memSum), FormatMem(data.lua))
-    local counted = 0
-    for _, name in ipairs(data.order) do
-        if not data.addons[name].tool then counted = counted + 1 end
-    end
-
-    text = text .. "   " .. BlizzTrackerProfiler:Trans("LID_STATUSADDONS", nil, counted)
     if data.paused then text = text .. "   |cffff4040" .. BlizzTrackerProfiler:Trans("LID_PAUSED") .. "|r" end
     win.status:SetText(text)
     local n = BlizzTrackerProfiler:GetSampleCount()
@@ -724,6 +860,7 @@ end
 local function UpdateGraph()
     local data = BlizzTrackerProfiler.Data
     local mode = CurrentMode()
+    local isNet = mode == "NET"
     local both = mode == "BOTH"
     local cpuAxis = {
         ["title"] = BlizzTrackerProfiler:Trans("LID_AXISCPU"),
@@ -737,7 +874,13 @@ local function UpdateGraph()
         ["minimum"] = 64
     }
 
-    local axes = both and {cpuAxis, memAxis} or {mode == "CPU" and cpuAxis or memAxis}
+    local netAxis = {
+        ["title"] = BlizzTrackerProfiler:Trans("LID_AXISNET"),
+        ["format"] = FormatMps,
+        ["minimum"] = 1
+    }
+
+    local axes = isNet and {netAxis} or (both and {cpuAxis, memAxis} or {mode == "CPU" and cpuAxis or memAxis})
     local series = {}
     local function AddSeries(key, label, color, cpuValues, memValues, off)
         local main = {
@@ -769,13 +912,23 @@ local function UpdateGraph()
         return main
     end
 
-    local legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTAL"), TOTAL_COLOR, data.totalCpu, data.totalMem, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
-    for name, idx in pairs(GetGraphed()) do
-        local entry = data.addons[name]
-        if entry then tinsert(legend, AddSeries(name, entry.title, PaletteColor(idx), entry.hCpu, entry.hMem, false)) end
+    local legend
+    local graphed = GetGraphed(mode)
+    if isNet then
+        legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTALNET"), TOTAL_COLOR, data.net.totalRate, data.net.totalBytesRate, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
+        for prefix, idx in pairs(graphed) do
+            local entry = data.net.prefixes[prefix]
+            if entry then tinsert(legend, AddSeries(prefix, entry.title, PaletteColor(idx), entry.hNet, entry.hNetBytes, false)) end
+        end
+    else
+        legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTAL"), TOTAL_COLOR, data.totalCpu, data.totalMem, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
+        for name, idx in pairs(graphed) do
+            local entry = data.addons[name]
+            if entry then tinsert(legend, AddSeries(name, entry.title, PaletteColor(idx), entry.hCpu, entry.hMem, false)) end
+        end
     end
 
-    win.graph:SetLegend(legend, next(GetGraphed()) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
+    win.graph:SetLegend(legend, next(graphed) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
     local markers = ""
     for _, kind in ipairs({"COMBAT_START", "MAP_OPEN", "ENC_START", "LOADING"}) do
         local info = BlizzTrackerProfiler.EventKinds[kind]
@@ -996,7 +1149,7 @@ function BlizzTrackerProfiler:InitWindow()
         116,
         win.total,
         function()
-            BTPTAB["GRAPHED"] = {}
+            BTPTAB[CurrentMode() == "NET" and "GRAPHED_NET" or "GRAPHED"] = {}
             BlizzTrackerProfiler:RefreshWindow()
         end
     )
