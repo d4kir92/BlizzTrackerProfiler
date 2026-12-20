@@ -126,7 +126,7 @@ end
 function GraphMixin:ReleaseAll()
     for _, poolName in ipairs({"lines", "markers", "shades"}) do
         local pool = self[poolName]
-        for i = 1, #pool do
+        for i = 1, pool.used do
             pool[i]:Hide()
         end
 
@@ -164,35 +164,50 @@ function GraphMixin:ValueToY(v, axis)
 end
 
 function GraphMixin:LayoutAxes()
-    local dual = self.dual
-    self.rightInset = LEGEND_WIDTH + RIGHT * 2 + (dual and AXIS2 or 0)
-    self.plot:ClearAllPoints()
-    self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", LEFT, -TOP)
-    self.plot:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.rightInset, BOTTOM)
+    local dual = self.dual == true
+    local rightInset = LEGEND_WIDTH + RIGHT * 2 + (dual and AXIS2 or 0)
     local h = self:GetHeight() - TOP - BOTTOM
-    local w = self:GetWidth() - LEFT - self.rightInset
-    for i = 0, GRIDLINES do
-        local y = h * i / GRIDLINES
-        self.ylabels[i].grid:ClearAllPoints()
-        self.ylabels[i].grid:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", 0, y)
-        self.ylabels[i].grid:SetPoint("BOTTOMRIGHT", self.plot, "BOTTOMRIGHT", 0, y)
-        self.ylabels[i]:ClearAllPoints()
-        self.ylabels[i]:SetPoint("RIGHT", self.plot, "BOTTOMLEFT", -4, y)
-        self.ylabels2[i]:ClearAllPoints()
-        self.ylabels2[i]:SetPoint("LEFT", self.plot, "BOTTOMRIGHT", 4, y)
-        if not dual then self.ylabels2[i]:SetText("") end
+    local w = self:GetWidth() - LEFT - rightInset
+    if self.layoutDual ~= dual then
+        self.layoutDual = dual
+        self.rightInset = rightInset
+        self.plot:ClearAllPoints()
+        self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", LEFT, -TOP)
+        self.plot:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.rightInset, BOTTOM)
+        if not dual then
+            for i = 0, GRIDLINES do
+                self.ylabels2[i]:SetText("")
+            end
+        end
     end
 
-    for i = 1, XLABELS do
-        local label = self.xlabels[i]
-        label:ClearAllPoints()
-        local x = w * (i - 1) / (XLABELS - 1)
-        if i == 1 then
-            label:SetPoint("TOPLEFT", self.plot, "BOTTOMLEFT", x, -2)
-        elseif i == XLABELS then
-            label:SetPoint("TOPRIGHT", self.plot, "BOTTOMLEFT", x, -2)
-        else
-            label:SetPoint("TOP", self.plot, "BOTTOMLEFT", x, -2)
+    if self.layoutHeight ~= h then
+        self.layoutHeight = h
+        for i = 0, GRIDLINES do
+            local y = h * i / GRIDLINES
+            self.ylabels[i].grid:ClearAllPoints()
+            self.ylabels[i].grid:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", 0, y)
+            self.ylabels[i].grid:SetPoint("BOTTOMRIGHT", self.plot, "BOTTOMRIGHT", 0, y)
+            self.ylabels[i]:ClearAllPoints()
+            self.ylabels[i]:SetPoint("RIGHT", self.plot, "BOTTOMLEFT", -4, y)
+            self.ylabels2[i]:ClearAllPoints()
+            self.ylabels2[i]:SetPoint("LEFT", self.plot, "BOTTOMRIGHT", 4, y)
+        end
+    end
+
+    if self.layoutWidth ~= w then
+        self.layoutWidth = w
+        for i = 1, XLABELS do
+            local label = self.xlabels[i]
+            label:ClearAllPoints()
+            local x = w * (i - 1) / (XLABELS - 1)
+            if i == 1 then
+                label:SetPoint("TOPLEFT", self.plot, "BOTTOMLEFT", x, -2)
+            elseif i == XLABELS then
+                label:SetPoint("TOPRIGHT", self.plot, "BOTTOMLEFT", x, -2)
+            else
+                label:SetPoint("TOP", self.plot, "BOTTOMLEFT", x, -2)
+            end
         end
     end
 end
@@ -275,10 +290,8 @@ function GraphMixin:Render(series, axes)
     self.series = series
     self.axes = axes
     local dual = #axes > 1
-    if dual ~= self.dual then
-        self.dual = dual
-        self:LayoutAxes()
-    end
+    self.dual = dual
+    self:LayoutAxes()
 
     self.axisTitle1:SetText(dual and axes[1].title or "")
     self.axisTitle2:SetText(dual and axes[2].title or "")
@@ -493,9 +506,10 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     g:SetScript(
         "OnSizeChanged",
         function(sel)
+            local prevW, prevH = sel.layoutWidth, sel.layoutHeight
             sel:LayoutAxes()
-            if sel.legendSeries then sel:SetLegend(sel.legendSeries, sel.legendHintText) end
-            if sel.onResize then sel.onResize() end
+            if sel.legendSeries and sel.layoutHeight ~= prevH then sel:SetLegend(sel.legendSeries, sel.legendHintText) end
+            if (sel.layoutWidth ~= prevW or sel.layoutHeight ~= prevH) and sel.onResize then sel.onResize() end
         end
     )
 

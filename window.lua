@@ -7,6 +7,7 @@ local SWATCH = 10
 local DEFAULT_WIDTH = 900
 local DEFAULT_HEIGHT = 600
 local WHEEL_ROWS = 3
+local RESIZE_THROTTLE = 0.05
 local TOTAL_COLOR = {1, 0.82, 0}
 local TOTAL_KEY = "__TOTAL__"
 local PALETTE = {{0.25, 0.8, 1}, {1, 0.5, 0.2}, {0.55, 1, 0.3}, {1, 0.35, 0.6}, {0.75, 0.6, 1}, {0.3, 1, 0.85}, {1, 0.25, 0.25}, {0.9, 0.9, 0.9}, {0.4, 0.5, 1}, {0.8, 0.65, 0.4}, {0.6, 0.85, 1}, {1, 0.75, 0.55}, {0.75, 1, 0.6}, {1, 0.65, 0.8}, {0.55, 0.35, 0.85}, {0.15, 0.65, 0.55}, {0.75, 0.15, 0.2}, {0.6, 0.6, 0.6}, {0.2, 0.35, 0.75}, {0.85, 0.85, 0.3}}
@@ -511,6 +512,14 @@ local function BuildList()
     end
 end
 
+local function GetTableWidth()
+    return math.floor((win.table:GetWidth() or 0) + 0.5)
+end
+
+local function GetVisibleRows()
+    return math.max(1, math.floor((win.table:GetHeight() - HEADER_HEIGHT) / ROW_HEIGHT))
+end
+
 local function LayoutColumns(widths)
     local total = win.table:GetWidth() - win.scrollGutter
     local mode = CurrentMode()
@@ -534,17 +543,46 @@ end
 
 local function PlaceCells(parent, cells, widths, inset)
     for i, cell in ipairs(cells) do
-        cell:ClearAllPoints()
         local slot = widths[i]
-        cell:SetShown(slot ~= false)
-        if slot and i == 1 then
-            cell:SetPoint("LEFT", parent, "LEFT", slot[1] + inset, 0)
-            cell:SetWidth(slot[2] - inset - 4)
-        elseif slot then
-            cell:SetPoint("LEFT", parent, "LEFT", slot[1], 0)
-            cell:SetWidth(slot[2] - 4)
+        if slot then
+            cell:ClearAllPoints()
+            if i == 1 then
+                cell:SetPoint("LEFT", parent, "LEFT", slot[1] + inset, 0)
+                cell:SetWidth(slot[2] - inset - 4)
+            else
+                cell:SetPoint("LEFT", parent, "LEFT", slot[1], 0)
+                cell:SetWidth(slot[2] - 4)
+            end
+
+            cell:Show()
+        else
+            cell:Hide()
         end
     end
+end
+
+local function EnsureColumnLayout(mode, tableWidth)
+    win.columnWidths = win.columnWidths or {}
+    local widths = win.columnWidths
+    if win.headerLayoutMode ~= mode or win.headerLayoutWidth ~= tableWidth then
+        LayoutColumns(widths)
+        PlaceCells(win.headerBar, win.headerLabels, widths, 6)
+        for i, button in ipairs(win.headers) do
+            if widths[i] then
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", win.headerBar, "TOPLEFT", widths[i][1], 0)
+                button:SetSize(widths[i][2], HEADER_HEIGHT)
+                button:Show()
+            else
+                button:Hide()
+            end
+        end
+
+        win.headerLayoutMode = mode
+        win.headerLayoutWidth = tableWidth
+    end
+
+    return widths
 end
 
 local function UpdateHeader()
@@ -738,25 +776,15 @@ local function SyncScroll(total, visible)
 end
 
 local function UpdateRows()
-    local visible = math.max(1, math.floor((win.table:GetHeight() - HEADER_HEIGHT) / ROW_HEIGHT))
+    local visible = GetVisibleRows()
+    win.lastVisibleRows = visible
     for i = #win.rows + 1, visible do
         win.rows[i] = CreateRow(i)
     end
 
-    local widths = {}
-    LayoutColumns(widths)
-    PlaceCells(win.headerBar, win.headerLabels, widths, 6)
-    for i, button in ipairs(win.headers) do
-        button:ClearAllPoints()
-        if widths[i] then
-            button:SetPoint("TOPLEFT", win.headerBar, "TOPLEFT", widths[i][1], 0)
-            button:SetSize(widths[i][2], HEADER_HEIGHT)
-            button:Show()
-        else
-            button:Hide()
-        end
-    end
-
+    local mode = CurrentMode()
+    local tableWidth = GetTableWidth()
+    local widths = EnsureColumnLayout(mode, tableWidth)
     local offset = SyncScroll(#list, visible)
     local profiler = BlizzTrackerProfiler:HasProfiler()
     for i, row in ipairs(win.rows) do
@@ -779,7 +807,12 @@ local function UpdateRows()
             row.divider:Hide()
             row.dividerBg:Hide()
             row.dividerLabel:Hide()
-            PlaceCells(row, row.cells, widths, SWATCH + 6)
+            if row.layoutMode ~= mode or row.layoutWidth ~= tableWidth then
+                PlaceCells(row, row.cells, widths, SWATCH + 6)
+                row.layoutMode = mode
+                row.layoutWidth = tableWidth
+            end
+
             local color = GraphColor(entry.name)
             if color then
                 SetColor(row.swatch, color[1], color[2], color[3], 1)
@@ -787,14 +820,16 @@ local function UpdateRows()
                 SetColor(row.swatch, 1, 1, 1, 0.1)
             end
 
-            local addonProfiler = CurrentMode() ~= "NET" and BlizzTrackerProfiler:GetAddonProfiler(entry.name) or nil
+            local addonProfiler = mode ~= "NET" and BlizzTrackerProfiler:GetAddonProfiler(entry.name) or nil
             row.cells[1]:SetText((addonProfiler and addonProfiler.IsActive()) and (entry.title .. " |cff40ff40[P]|r") or entry.title)
             for c = 2, #COLUMNS do
-                local column = COLUMNS[c]
-                local v = entry[column.key]
-                if column.cpu and not profiler then v = nil end
-                row.cells[c]:SetText(FORMATTERS[column.format](v))
-                row.cells[c]:SetTextColor(ValueColor(column, v))
+                if widths[c] then
+                    local column = COLUMNS[c]
+                    local v = entry[column.key]
+                    if column.cpu and not profiler then v = nil end
+                    row.cells[c]:SetText(FORMATTERS[column.format](v))
+                    row.cells[c]:SetTextColor(ValueColor(column, v))
+                end
             end
 
             row:Show()
@@ -957,13 +992,105 @@ function BlizzTrackerProfiler:RefreshWindow()
 end
 
 function BlizzTrackerProfiler:OnDataChanged()
+    if win and win.resizing then
+        win.dataDirtyDuringResize = true
+
+        return
+    end
+
     BlizzTrackerProfiler:RefreshWindow()
 end
 
 function BlizzTrackerProfiler:ApplyGraphHeight()
     if win == nil then return end
+    win.applyingLayout = true
     win.graph:SetHeight(BlizzTrackerProfiler:Get("GRAPHHEIGHT"))
-    BlizzTrackerProfiler:RefreshWindow()
+    win.applyingLayout = false
+    if BlizzTrackerProfiler:IsWindowShown() then
+        UpdateRows()
+        UpdateGraph()
+    end
+end
+
+local EnsureResizeUpdater
+
+local function BeginResize()
+    if win == nil then return end
+    win.resizing = true
+    win.resizeDirty = false
+    win.tableResizeDirty = false
+    win.dataDirtyDuringResize = false
+    win.resizeElapsed = 0
+    EnsureResizeUpdater()
+end
+
+local function UpdateTableForResize()
+    if win == nil or not BlizzTrackerProfiler:IsWindowShown() then return end
+    local visible = GetVisibleRows()
+    if visible ~= win.lastVisibleRows then
+        UpdateRows()
+
+        return
+    end
+
+    local mode = CurrentMode()
+    local tableWidth = GetTableWidth()
+    if win.headerLayoutMode ~= mode or win.headerLayoutWidth ~= tableWidth then
+        local widths = EnsureColumnLayout(mode, tableWidth)
+        for i = 1, visible do
+            local row = win.rows[i]
+            if row and row.entry and not row.entry.separator then
+                PlaceCells(row, row.cells, widths, SWATCH + 6)
+                row.layoutMode = mode
+                row.layoutWidth = tableWidth
+            end
+        end
+    end
+end
+
+local function FinishResize(refresh)
+    if win == nil or not win.resizing then return end
+    local needsFull = win.dataDirtyDuringResize
+    local needsLayout = win.resizeDirty
+    win.resizing = false
+    win.resizeDirty = false
+    win.tableResizeDirty = false
+    win.dataDirtyDuringResize = false
+    win.resizeElapsed = 0
+    if win.table then win.table:SetScript("OnUpdate", nil) end
+    if not refresh or not BlizzTrackerProfiler:IsWindowShown() then return end
+    if needsFull then
+        BlizzTrackerProfiler:RefreshWindow()
+    elseif needsLayout then
+        UpdateRows()
+        UpdateGraph()
+    end
+end
+
+local function OnTableResizeUpdate(_, elapsed)
+    if win == nil or not win.resizing then
+        if win and win.table then win.table:SetScript("OnUpdate", nil) end
+
+        return
+    end
+
+    local isDown = _G["IsMouseButtonDown"]
+    if isDown and not isDown() then
+        FinishResize(true)
+
+        return
+    end
+
+    win.resizeElapsed = (win.resizeElapsed or 0) + (elapsed or 0)
+    if win.resizeElapsed < RESIZE_THROTTLE then return end
+    win.resizeElapsed = 0
+    if not win.tableResizeDirty then return end
+    win.tableResizeDirty = false
+    UpdateTableForResize()
+end
+
+EnsureResizeUpdater = function()
+    if win and win.table and win.table:GetScript("OnUpdate") == nil then win.table:SetScript("OnUpdate", OnTableResizeUpdate) end
 end
 
 local function AddToolbarButton(key, width, anchor, func)
@@ -1112,6 +1239,7 @@ function BlizzTrackerProfiler:InitWindow()
         ["onResize"] = function(width, height)
             BlizzTrackerProfiler:SV(BTPTAB, "WINDOWWIDTH", width)
             BlizzTrackerProfiler:SV(BTPTAB, "WINDOWHEIGHT", height)
+            FinishResize(true)
         end,
         ["title"] = format("|T%s:16:16:0:0|t BlizzTrackerProfiler v%s", BlizzTrackerProfiler:GetAddonIcon(), BlizzTrackerProfiler:GetVersion())
     })
@@ -1119,6 +1247,11 @@ function BlizzTrackerProfiler:InitWindow()
     if win.scrollFrame then win.scrollFrame:Hide() end
     if win.scrollBar then win.scrollBar:Hide() end
     if win.scroll then win.scroll:Hide() end
+    win.layoutSuspended = true
+    if win.grip then
+        win.grip:HookScript("OnMouseDown", BeginResize)
+        win.grip:HookScript("OnMouseUp", function() FinishResize(true) end)
+    end
     win.body = CreateFrame("Frame", nil, win)
     win.body:SetPoint("TOPLEFT", win, "TOPLEFT", (win.leftInset or 4) + 6, -30)
     win.body:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 28)
@@ -1165,7 +1298,16 @@ function BlizzTrackerProfiler:InitWindow()
     win.graph:SetPoint("TOPLEFT", win.body, "TOPLEFT", 0, -(TOOLBAR_HEIGHT + GAP))
     win.graph:SetPoint("TOPRIGHT", win.body, "TOPRIGHT", 0, -(TOOLBAR_HEIGHT + GAP))
     win.graph:SetHeight(BlizzTrackerProfiler:Get("GRAPHHEIGHT"))
-    win.graph.onResize = function() BlizzTrackerProfiler:RefreshWindow() end
+    win.graph.onResize = function()
+        if win.applyingLayout or not BlizzTrackerProfiler:IsWindowShown() then return end
+        if win.resizing then
+            win.resizeDirty = true
+
+            return
+        end
+
+        UpdateGraph()
+    end
     win.graph.legendTooltip = BlizzTrackerProfiler:Trans("LID_LEGENDCLICK")
     win.graph.onLegendClick = function(key)
         if key == TOTAL_KEY then
@@ -1186,12 +1328,27 @@ function BlizzTrackerProfiler:InitWindow()
     win.scrollGutter = HasModernScrollBar() and 14 or 22
     CreateHeaders()
     CreateRowScroll()
-    win.table:SetScript("OnSizeChanged", function() BlizzTrackerProfiler:RefreshWindow() end)
+    win.table:SetScript(
+        "OnSizeChanged",
+        function()
+            if win.applyingLayout or not BlizzTrackerProfiler:IsWindowShown() then return end
+            if win.resizing then
+                win.resizeDirty = true
+                win.tableResizeDirty = true
+                EnsureResizeUpdater()
+
+                return
+            end
+
+            UpdateRows()
+        end
+    )
     win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.status:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", (win.leftInset or 4) + 8, 10)
     win.status:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -34, 10)
     win.status:SetJustifyH("LEFT")
     win:HookScript("OnShow", function() BlizzTrackerProfiler:RefreshWindow() end)
+    win:HookScript("OnHide", function() FinishResize(false) end)
 end
 
 function BlizzTrackerProfiler:ToggleWindow()
