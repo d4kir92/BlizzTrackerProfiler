@@ -74,6 +74,7 @@ function BlizzTrackerProfiler:InitSettings()
 
     btp_settings:SuspendLayout()
     btp_settings:AddSearch()
+    btp_settings:AddDiscordFooter("https://discord.gg/TqW9gHS84j")
     btp_settings:AddCategory({
         ["label"] = "LID_GENERAL",
         ["key"] = "GENERAL",
