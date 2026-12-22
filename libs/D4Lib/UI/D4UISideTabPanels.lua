@@ -605,13 +605,12 @@ Builders.diagnostics = function(win)
     panel.CopyBox:SetFontObject("GameFontHighlightSmall")
     panel.CopyBox:SetAutoFocus(false)
     panel.CopyBox:SetWidth(240)
-    panel.CopyBox:SetScript("OnEscapePressed", function(sel) sel:ClearFocus() end)
+    ST.BindCopyBox(panel.CopyBox, function() return panel.copyReportText or "" end)
     panel.CopyScroll:SetScrollChild(panel.CopyBox)
 
     local function ShowCopyText(text)
         panel.copyReportText = text
-        panel:Refresh()
-        panel.CopyBox:SetText(text or "")
+        panel:Refresh(true)
         panel.CopyBox:SetFocus()
         panel.CopyBox:HighlightText()
     end
@@ -764,6 +763,7 @@ Builders.diagnostics = function(win)
             self.CopyFrame:SetWidth(innerW)
             self.CopyBox:SetWidth(math.max(120, innerW - 16))
             self.CopyBox:SetText(self.copyReportText)
+            if self.CopyScroll.UpdateScrollChildRect then self.CopyScroll:UpdateScrollChildRect() end
             self.CopyScroll:SetVerticalScroll(0)
             self.CopyFrame:Show()
             y = y + 102

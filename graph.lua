@@ -128,13 +128,15 @@ function GraphMixin:Acquire(poolName, factory)
 end
 
 function GraphMixin:ReleaseAll()
-    for _, poolName in ipairs({"lines", "markers", "shades"}) do
+    for _, poolName in ipairs({"lines", "markers", "shades", "spikePins", "refLabels"}) do
         local pool = self[poolName]
-        for i = 1, pool.used do
-            pool[i]:Hide()
-        end
+        if pool then
+            for i = 1, pool.used do
+                pool[i]:Hide()
+            end
 
-        pool.used = 0
+            pool.used = 0
+        end
     end
 end
 
@@ -151,6 +153,20 @@ end
 
 local function NewShade(g)
     return g.plot:CreateTexture(nil, "BORDER")
+end
+
+local function NewSpikePin(g)
+    local pin = g.plot:CreateTexture(nil, "OVERLAY", nil, 3)
+    pin:SetSize(5, 5)
+
+    return pin
+end
+
+local function NewRefLabel(g)
+    local fs = g.plot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetJustifyH("RIGHT")
+
+    return fs
 end
 
 function GraphMixin:TimeToX(t)
@@ -256,10 +272,11 @@ function GraphMixin:DrawDashedSegment(px, py, x, y, thickness, color, alpha, das
     return (dashPhase + dist) % DASH_PERIOD, dashCount
 end
 
-function GraphMixin:DrawSeries(series, n)
+function GraphMixin:DrawSeries(series, startK, n)
     local data = BlizzTrackerProfiler.Data
+    local spanCount = n - startK + 1
     local buckets = math.max(2, math.floor(self.plotWidth / 2))
-    local step = math.max(1, n / buckets)
+    local step = math.max(1, spanCount / buckets)
     local px, py = nil, nil
     local dashed = series.dashed == true
     local thickness = series.thickness or 1.5
@@ -267,7 +284,7 @@ function GraphMixin:DrawSeries(series, n)
     local alpha = series.alpha or 1
     local dashPhase = 0
     local dashCount = 0
-    local k = 1
+    local k = startK
     while k <= n do
         local last = math.min(n, math.floor(k + step - 1))
         local best = nil
@@ -293,6 +310,56 @@ function GraphMixin:DrawSeries(series, n)
 
         px, py = x, y
         k = last + 1
+    end
+end
+
+function GraphMixin:DrawRefLines(axes)
+    for a, axis in ipairs(axes) do
+        if type(axis.refLines) == "table" then
+            for _, ref in ipairs(axis.refLines) do
+                if ref.value and ref.value > 0 and ref.value <= self.yMax[a] then
+                    local y = self:ValueToY(ref.value, a)
+                    local color = ref.color or {0.2, 0.85, 0.78, 0.55}
+                    self:DrawDashedSegment(0, y, self.plotWidth, y, 1, color, color[4] or 0.55, 0, 0)
+                    if ref.label and ref.label ~= "" then
+                        local fs = self:Acquire("refLabels", NewRefLabel)
+                        fs:ClearAllPoints()
+                        fs:SetPoint("BOTTOMRIGHT", self.plot, "BOTTOMLEFT", self.plotWidth - 4, y + 2)
+                        fs:SetText(ref.label)
+                        fs:SetTextColor(color[1], color[2], color[3], 0.9)
+                    end
+                end
+            end
+        end
+    end
+end
+
+function GraphMixin:DrawSpikes(startK, n)
+    if not self.showSpikes or not BlizzTrackerProfiler:Get("MK_SPIKE") then return end
+    local data = BlizzTrackerProfiler.Data
+    for k = startK, n do
+        local idx = BlizzTrackerProfiler:GetIndex(k)
+        local list = data.sampleSpikes[idx]
+        if list and #list > 0 then
+            local severe = false
+            for _, s in ipairs(list) do
+                if s.severe then
+                    severe = true
+                    break
+                end
+            end
+
+            local x = self:TimeToX(data.times[idx])
+            local marker = self:Acquire("markers", NewMarker)
+            SetColor(marker, 1, severe and 0.2 or 0.72, severe and 0.2 or 0.2, severe and 0.75 or 0.55)
+            marker:ClearAllPoints()
+            marker:SetPoint("TOPLEFT", self.plot, "TOPLEFT", x, 0)
+            marker:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", x, 0)
+            local pin = self:Acquire("spikePins", NewSpikePin)
+            SetColor(pin, 1, severe and 0.22 or 0.78, severe and 0.22 or 0.2, 1)
+            pin:ClearAllPoints()
+            pin:SetPoint("TOP", self.plot, "TOPLEFT", x, -1)
+        end
     end
 end
 
@@ -366,8 +433,19 @@ function GraphMixin:Render(series, axes)
     end
 
     self.empty:Hide()
-    self.tMin = data.times[BlizzTrackerProfiler:GetIndex(1)]
-    self.tMax = data.times[BlizzTrackerProfiler:GetIndex(n)]
+    local newestT = data.times[BlizzTrackerProfiler:GetIndex(n)]
+    local startK = 1
+    local tw = self.timeWindow or 0
+    if tw > 0 then
+        local cutoff = newestT - tw
+        while startK < n - 1 and data.times[BlizzTrackerProfiler:GetIndex(startK)] < cutoff do
+            startK = startK + 1
+        end
+    end
+
+    self.startK = startK
+    self.tMin = data.times[BlizzTrackerProfiler:GetIndex(startK)]
+    self.tMax = newestT
     local peaks = {}
     for a = 1, #axes do
         peaks[a] = 0
@@ -375,7 +453,7 @@ function GraphMixin:Render(series, axes)
 
     for _, s in ipairs(series) do
         local a = s.axis or 1
-        for k = 1, n do
+        for k = startK, n do
             local v = s.values[BlizzTrackerProfiler:GetIndex(k)] or 0
             if v > peaks[a] then peaks[a] = v end
         end
@@ -397,15 +475,17 @@ function GraphMixin:Render(series, axes)
     end
 
     self:DrawEvents()
+    self:DrawRefLines(axes)
     for _, s in ipairs(series) do
-        self:DrawSeries(s, n)
+        self:DrawSeries(s, startK, n)
     end
 
+    self:DrawSpikes(startK, n)
     if self.hovering then self:UpdateHover(true) end
 end
 
 function GraphMixin:FindSample(t)
-    local lo, hi = 1, self.n
+    local lo, hi = self.startK or 1, self.n
     local times = BlizzTrackerProfiler.Data.times
     while hi - lo > 1 do
         local mid = math.floor((lo + hi) / 2)
@@ -421,6 +501,25 @@ function GraphMixin:FindSample(t)
     if math.abs(tHi - t) < math.abs(t - tLo) then return hi end
 
     return lo
+end
+
+function GraphMixin:AddHoverSpikes(t, range)
+    if not self.showSpikes then return end
+    local data = BlizzTrackerProfiler.Data
+    local shown = 0
+    for sk = self.startK or 1, self.n do
+        local sidx = BlizzTrackerProfiler:GetIndex(sk)
+        local st = data.times[sidx]
+        local slist = (st and math.abs(st - t) <= range) and data.sampleSpikes[sidx] or nil
+        if slist then
+            for _, sp in ipairs(slist) do
+                shown = shown + 1
+                if shown > 6 then return end
+                local peakStr = sp.peak and format(" (Peak %.1f ms)", sp.peak) or ""
+                GameTooltip:AddDoubleLine("SPIKE: " .. sp.title, sp.detail .. peakStr, 1, sp.severe and 0.25 or 0.78, 0.25, 1, 0.9, 0.8)
+            end
+        end
+    end
 end
 
 function GraphMixin:UpdateHover(force)
@@ -500,6 +599,7 @@ function GraphMixin:UpdateHover(force)
     end
 
     local range = (self.tMax - self.tMin) / math.max(1, self.plotWidth) * 6
+    self:AddHoverSpikes(t, range)
     for _, event in ipairs(BlizzTrackerProfiler.Data.events) do
         if math.abs(event.t - t) <= range then
             local info = BlizzTrackerProfiler.EventKinds[event.kind]
@@ -578,6 +678,14 @@ function BlizzTrackerProfiler:CreateGraph(parent)
     }
 
     g.shades = {
+        ["used"] = 0
+    }
+
+    g.spikePins = {
+        ["used"] = 0
+    }
+
+    g.refLabels = {
         ["used"] = 0
     }
 

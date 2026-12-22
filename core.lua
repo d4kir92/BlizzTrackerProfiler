@@ -18,6 +18,13 @@ BlizzTrackerProfiler.Defaults = {
     ["GRAPHHEIGHT"] = 180,
     ["MODE"] = "CPU",
     ["NETDIR"] = "ALL",
+    ["NETUNIT"] = "MSG",
+    ["RAMMODE"] = "ABS",
+    ["TIMEWINDOW"] = 0,
+    ["CPUFPSLINE"] = true,
+    ["CPUFRAME"] = false,
+    ["EVENTMONITOR"] = false,
+    ["AUTOD4CAPTURE"] = false,
     ["DESIGN"] = "modern",
     ["SORTKEY"] = "cpu",
     ["SORTASC"] = false,
@@ -26,6 +33,10 @@ BlizzTrackerProfiler.Defaults = {
     ["MK_MAP"] = true,
     ["MK_ENCOUNTER"] = true,
     ["MK_LOADING"] = true,
+    ["MK_ZONE"] = true,
+    ["MK_GC"] = true,
+    ["MK_SPIKE"] = true,
+    ["MK_MANUAL"] = true,
 }
 
 BlizzTrackerProfiler.DesignOrder = {"modern", "materialdark", "materiallight", "forever"}
@@ -149,6 +160,21 @@ BlizzTrackerProfiler.EventKinds = {
         ["label"] = "LID_EV_LOADING",
         ["color"] = {0.75, 0.75, 0.75}
     },
+    ["ZONE"] = {
+        ["group"] = "ZONE",
+        ["label"] = "LID_EV_ZONE",
+        ["color"] = {0.35, 0.85, 0.95}
+    },
+    ["GC"] = {
+        ["group"] = "GC",
+        ["label"] = "LID_EV_GC",
+        ["color"] = {1, 0.72, 0.25}
+    },
+    ["MANUAL"] = {
+        ["group"] = "MANUAL",
+        ["label"] = "LID_EV_MANUAL",
+        ["color"] = {0.95, 0.95, 0.35}
+    },
 }
 
 BlizzTrackerProfiler.ToolAddons = {
@@ -171,11 +197,23 @@ BlizzTrackerProfiler.Data = {
     ["totalCpu"] = {},
     ["totalApp"] = {},
     ["totalMem"] = {},
+    ["totalMemRate"] = {},
+    ["sampleSpikes"] = {},
+    ["spikes"] = {},
     ["events"] = {},
     ["count"] = 0,
     ["max"] = 300,
     ["lastMem"] = 0,
+    ["lastLua"] = nil,
+    ["manualCount"] = 0,
     ["paused"] = false,
+    ["eventStorm"] = {
+        ["counts"] = {},
+        ["totals"] = {},
+        ["rates"] = {},
+        ["order"] = {},
+        ["lastSample"] = 0,
+    },
     ["net"] = {
         ["prefixes"] = {},
         ["order"] = {},
@@ -183,6 +221,8 @@ BlizzTrackerProfiler.Data = {
         ["totalTxRate"] = {},
         ["totalRxRate"] = {},
         ["totalBytesRate"] = {},
+        ["totalTxBytesRate"] = {},
+        ["totalRxBytesRate"] = {},
         ["winTx"] = 0,
         ["winRx"] = 0,
         ["winTxBytes"] = 0,
@@ -191,6 +231,10 @@ BlizzTrackerProfiler.Data = {
         ["rxTotal"] = 0,
         ["txBytesTotal"] = 0,
         ["rxBytesTotal"] = 0,
+        ["dupTotal"] = 0,
+        ["emptySysTotal"] = 0,
+        ["lastGuildTxTime"] = 0,
+        ["lastGuildTxPrefix"] = nil,
         ["txRate"] = 0,
         ["rxRate"] = 0,
         ["msgRate"] = 0,
@@ -198,6 +242,16 @@ BlizzTrackerProfiler.Data = {
         ["lastSample"] = 0,
     },
 }
+
+local MAX_SPIKES = 100
+local MAX_RECENT_PACKETS = 40
+local GC_MIN_DROP_KB = 2048
+local GC_MIN_DROP_RATIO = 0.08
+local DUP_WINDOW = 2.0
+local SPIKE_COOLDOWN = 10
+local spikeCooldowns = {}
+local d4CaptureCooldowns = {}
+local eventStormFrame = nil
 
 local KNOWN_PREFIXES = {
     ["D4LibErr"] = "D4Lib",
@@ -220,6 +274,56 @@ local function PrefixLabel(prefix)
     return prefix
 end
 
+local function ExtractOpcode(message)
+    if type(message) ~= "string" or message == "" then return "<empty>" end
+    local op = string.match(message, "^([^~;:|,%s]+)")
+    if op == nil or op == "" then op = string.sub(message, 1, 12) end
+    if #op > 16 then op = string.sub(op, 1, 16) end
+
+    return op
+end
+
+local function BuildContext()
+    local parts = {}
+    if InCombatLockdown and BlizzTrackerProfiler:CanAccessValue(InCombatLockdown()) and InCombatLockdown() == true then tinsert(parts, BlizzTrackerProfiler:Trans("LID_MK_COMBAT")) end
+    local map = _G["WorldMapFrame"]
+    if map and map.IsShown and map:IsShown() then tinsert(parts, BlizzTrackerProfiler:Trans("LID_MK_MAP")) end
+    local zone = GetRealZoneText and GetRealZoneText()
+    if zone and BlizzTrackerProfiler:CanAccessValue(zone) and zone ~= "" then tinsert(parts, tostring(zone)) end
+
+    return table.concat(parts, " | ")
+end
+
+local function PushSpike(kind, key, title, value, detail, severe)
+    local spikes = BlizzTrackerProfiler.Data.spikes
+    tinsert(
+        spikes,
+        1,
+        {
+            ["t"] = GetTime(),
+            ["kind"] = kind,
+            ["key"] = key,
+            ["title"] = title or key,
+            ["value"] = value,
+            ["detail"] = detail or "",
+            ["severe"] = severe == true,
+            ["context"] = BuildContext(),
+        }
+    )
+
+    while #spikes > MAX_SPIKES do
+        tremove(spikes)
+    end
+end
+
+local function CanLogCooldown(id, now)
+    local prev = spikeCooldowns[id]
+    if prev and now - prev < SPIKE_COOLDOWN then return false end
+    spikeCooldowns[id] = now
+
+    return true
+end
+
 local function EnsureNetPrefix(prefix)
     local net = BlizzTrackerProfiler.Data.net
     local entry = net.prefixes[prefix]
@@ -230,6 +334,9 @@ local function EnsureNetPrefix(prefix)
         ["title"] = title,
         ["plain"] = string.lower(gsub(gsub(title, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")),
         ["channels"] = {},
+        ["opcodes"] = {},
+        ["senders"] = {},
+        ["recent"] = {},
         ["winTx"] = 0,
         ["winRx"] = 0,
         ["winTxBytes"] = 0,
@@ -238,10 +345,16 @@ local function EnsureNetPrefix(prefix)
         ["rxTotal"] = 0,
         ["txBytesTotal"] = 0,
         ["rxBytesTotal"] = 0,
+        ["dupCount"] = 0,
+        ["emptySys"] = 0,
+        ["lastSendSig"] = nil,
+        ["lastSendT"] = 0,
         ["txRate"] = 0,
         ["rxRate"] = 0,
         ["msgRate"] = 0,
         ["byteRate"] = 0,
+        ["txByteRate"] = 0,
+        ["rxByteRate"] = 0,
         ["peakRate"] = 0,
         ["totalMsgs"] = 0,
         ["totalBytes"] = 0,
@@ -249,6 +362,8 @@ local function EnsureNetPrefix(prefix)
         ["hNetTx"] = {},
         ["hNetRx"] = {},
         ["hNetBytes"] = {},
+        ["hNetTxBytes"] = {},
+        ["hNetRxBytes"] = {},
     }
 
     net.prefixes[prefix] = entry
@@ -256,36 +371,95 @@ local function EnsureNetPrefix(prefix)
     return entry
 end
 
-local function RecordNetMessage(isTx, prefix, message, chatType)
+local function RecordNetMessage(isTx, prefix, message, chatType, sender)
     local data = BlizzTrackerProfiler.Data
     if data.paused then return end
     if not BlizzTrackerProfiler:CanAccessValues(prefix, message, chatType) then return end
     if type(prefix) ~= "string" or prefix == "" then return end
-    local bytes = #prefix + (type(message) == "string" and #message or 0)
+    local msgStr = type(message) == "string" and message or ""
+    local bytes = #prefix + #msgStr
     local entry = EnsureNetPrefix(prefix)
     local net = data.net
+    local now = GetTime()
+    local op = ExtractOpcode(msgStr)
+    local opStat = entry.opcodes[op]
+    if opStat == nil then
+        opStat = {
+            ["tx"] = 0,
+            ["rx"] = 0,
+            ["bytes"] = 0,
+            ["lastT"] = now,
+        }
+
+        entry.opcodes[op] = opStat
+    end
+
+    opStat.bytes = opStat.bytes + bytes
+    opStat.lastT = now
+    local isDup = false
     if isTx then
         entry.winTx = entry.winTx + 1
         entry.winTxBytes = entry.winTxBytes + bytes
         entry.txTotal = entry.txTotal + 1
         entry.txBytesTotal = entry.txBytesTotal + bytes
+        opStat.tx = opStat.tx + 1
         net.winTx = net.winTx + 1
         net.winTxBytes = net.winTxBytes + bytes
         net.txTotal = net.txTotal + 1
         net.txBytesTotal = net.txBytesTotal + bytes
+        local chKey = type(chatType) == "string" and chatType or ""
+        local sig = chKey .. "\0" .. msgStr
+        if entry.lastSendSig == sig and now - entry.lastSendT < DUP_WINDOW then
+            isDup = true
+            entry.dupCount = entry.dupCount + 1
+            net.dupTotal = net.dupTotal + 1
+            if CanLogCooldown("DUP:" .. prefix, now) then
+                PushSpike("NET", prefix, entry.title, entry.dupCount, format("%s: %s (%dx)", BlizzTrackerProfiler:Trans("LID_SPIKE_DUP"), op, entry.dupCount), false)
+            end
+        end
+
+        entry.lastSendSig = sig
+        entry.lastSendT = now
+        if chKey == "GUILD" then
+            net.lastGuildTxTime = now
+            net.lastGuildTxPrefix = prefix
+        end
     else
         entry.winRx = entry.winRx + 1
         entry.winRxBytes = entry.winRxBytes + bytes
         entry.rxTotal = entry.rxTotal + 1
         entry.rxBytesTotal = entry.rxBytesTotal + bytes
+        opStat.rx = opStat.rx + 1
         net.winRx = net.winRx + 1
         net.winRxBytes = net.winRxBytes + bytes
         net.rxTotal = net.rxTotal + 1
         net.rxBytesTotal = net.rxBytesTotal + bytes
+        if sender and BlizzTrackerProfiler:CanAccessValue(sender) and type(sender) == "string" and sender ~= "" then
+            entry.senders[sender] = (entry.senders[sender] or 0) + 1
+        end
     end
 
     if type(chatType) == "string" and chatType ~= "" then
         entry.channels[chatType] = (entry.channels[chatType] or 0) + 1
+    end
+
+    local safeSender = (not isTx and sender and BlizzTrackerProfiler:CanAccessValue(sender) and type(sender) == "string") and sender or nil
+    tinsert(
+        entry.recent,
+        1,
+        {
+            ["t"] = now,
+            ["tx"] = isTx,
+            ["op"] = op,
+            ["bytes"] = bytes,
+            ["ch"] = type(chatType) == "string" and chatType or "",
+            ["sender"] = safeSender,
+            ["dup"] = isDup,
+        }
+    )
+
+    while #entry.recent > MAX_RECENT_PACKETS do
+        tremove(entry.recent)
     end
 end
 
@@ -411,6 +585,7 @@ function BlizzTrackerProfiler:RefreshAddonList()
                 ["tool"] = BlizzTrackerProfiler.ToolAddons[name] == true,
                 ["hCpu"] = {},
                 ["hMem"] = {},
+                ["hMemRate"] = {},
             }
 
             tinsert(data.order, name)
@@ -438,16 +613,34 @@ function BlizzTrackerProfiler:ClearHistory()
     data.totalCpu = {}
     data.totalApp = {}
     data.totalMem = {}
+    data.totalMemRate = {}
+    data.sampleSpikes = {}
+    data.spikes = {}
     data.events = {}
     data.count = 0
     data.startTime = nil
+    data.lastLua = nil
+    data.manualCount = 0
     data.max = BlizzTrackerProfiler:Get("HISTORY")
+    wipe(spikeCooldowns)
+    wipe(d4CaptureCooldowns)
     for _, entry in pairs(data.addons) do
         entry.hCpu = {}
         entry.hMem = {}
+        entry.hMemRate = {}
         entry.memPeak = entry.mem
         entry.memRate = nil
+        entry.prevOver50 = entry.over50
+        entry.prevOver100 = entry.over100
+        entry.prevOver500 = entry.over500
     end
+
+    local es = data.eventStorm
+    es.counts = {}
+    es.totals = {}
+    es.rates = {}
+    es.order = {}
+    es.lastSample = 0
 
     local net = data.net
     net.prefixes = {}
@@ -456,6 +649,8 @@ function BlizzTrackerProfiler:ClearHistory()
     net.totalTxRate = {}
     net.totalRxRate = {}
     net.totalBytesRate = {}
+    net.totalTxBytesRate = {}
+    net.totalRxBytesRate = {}
     net.winTx = 0
     net.winRx = 0
     net.winTxBytes = 0
@@ -464,6 +659,10 @@ function BlizzTrackerProfiler:ClearHistory()
     net.rxTotal = 0
     net.txBytesTotal = 0
     net.rxBytesTotal = 0
+    net.dupTotal = 0
+    net.emptySysTotal = 0
+    net.lastGuildTxTime = 0
+    net.lastGuildTxPrefix = nil
     net.txRate = 0
     net.rxRate = 0
     net.msgRate = 0
@@ -473,6 +672,32 @@ function BlizzTrackerProfiler:ClearHistory()
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
 
+function BlizzTrackerProfiler:AddManualMarker()
+    local data = BlizzTrackerProfiler.Data
+    data.manualCount = (data.manualCount or 0) + 1
+    BlizzTrackerProfiler:AddEvent("MANUAL", "#" .. tostring(data.manualCount))
+    if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
+end
+
+function BlizzTrackerProfiler:ApplyEventMonitor()
+    if eventStormFrame == nil then
+        eventStormFrame = CreateFrame("Frame")
+        eventStormFrame:SetScript("OnEvent", function(_, ev)
+            if BlizzTrackerProfiler.Data.paused then return end
+            local es = BlizzTrackerProfiler.Data.eventStorm
+            if es.totals[ev] == nil then tinsert(es.order, ev) end
+            es.counts[ev] = (es.counts[ev] or 0) + 1
+            es.totals[ev] = (es.totals[ev] or 0) + 1
+        end)
+    end
+
+    if BlizzTrackerProfiler:Get("EVENTMONITOR") then
+        eventStormFrame:RegisterAllEvents()
+    else
+        eventStormFrame:UnregisterAllEvents()
+    end
+end
+
 local function TrimEvents()
     local data = BlizzTrackerProfiler.Data
     local first = BlizzTrackerProfiler:GetIndex(1)
@@ -480,6 +705,51 @@ local function TrimEvents()
     local oldest = data.times[first]
     while data.events[1] and data.events[1].t < oldest do
         tremove(data.events, 1)
+    end
+end
+
+local function UpdateAddonSpike(entry, now, sampleSpikes)
+    local o50 = entry.over50 or 0
+    local o100 = entry.over100 or 0
+    local o500 = entry.over500 or 0
+    if entry.prevOver50 == nil then
+        entry.prevOver50 = o50
+        entry.prevOver100 = o100
+        entry.prevOver500 = o500
+
+        return
+    end
+
+    local d50 = math.max(0, o50 - entry.prevOver50)
+    local d100 = math.max(0, o100 - entry.prevOver100)
+    local d500 = math.max(0, o500 - entry.prevOver500)
+    entry.prevOver50 = o50
+    entry.prevOver100 = o100
+    entry.prevOver500 = o500
+    if d50 == 0 and d100 == 0 and d500 == 0 then return end
+    local severe = d100 > 0 or d500 > 0
+    local detail = d500 > 0 and format("+%d >500ms", d500) or (d100 > 0 and format("+%d >100ms", d100) or format("+%d >50ms", d50))
+    tinsert(sampleSpikes, {
+        ["name"] = entry.name,
+        ["title"] = entry.title,
+        ["d50"] = d50,
+        ["d100"] = d100,
+        ["d500"] = d500,
+        ["peak"] = entry.peak,
+        ["detail"] = detail,
+        ["severe"] = severe,
+    })
+
+    if not entry.tool then
+        PushSpike("CPU", entry.name, entry.title, entry.peak or entry.cpu or 0, detail, severe)
+        if BlizzTrackerProfiler:Get("AUTOD4CAPTURE") and BlizzTrackerProfiler.GetAddonProfiler then
+            local prof = BlizzTrackerProfiler:GetAddonProfiler(entry.name)
+            local lastCap = d4CaptureCooldowns[entry.name] or 0
+            if prof and prof.IsActive() and now - lastCap >= SPIKE_COOLDOWN then
+                d4CaptureCooldowns[entry.name] = now
+                pcall(prof.Command, "report")
+            end
+        end
     end
 end
 
@@ -509,7 +779,9 @@ function BlizzTrackerProfiler:Sample()
     data.times[idx] = now
     if data.startTime == nil then data.startTime = now end
     local totalMem = 0
+    local totalMemRate = 0
     local toolCpu = 0
+    local sampleSpikes = {}
     for _, name in ipairs(data.order) do
         local entry = data.addons[name]
         if profiler then
@@ -521,6 +793,7 @@ function BlizzTrackerProfiler:Sample()
             entry.over50 = AddonMetric(name, Metric.CountTimeOver50Ms)
             entry.over100 = AddonMetric(name, Metric.CountTimeOver100Ms)
             entry.over500 = AddonMetric(name, Metric.CountTimeOver500Ms)
+            UpdateAddonSpike(entry, now, sampleSpikes)
             if entry.tool then toolCpu = toolCpu + (entry.cpu or 0) end
         end
 
@@ -541,14 +814,22 @@ function BlizzTrackerProfiler:Sample()
 
                 entry.mem = mem
                 if entry.memPeak == nil or mem > entry.memPeak then entry.memPeak = mem end
+                if not entry.tool and (entry.memRate or 0) >= 200 and CanLogCooldown("RAM:" .. name, now) then
+                    PushSpike("RAM", name, entry.title, entry.memRate, format("%.0f KB/s", entry.memRate), entry.memRate >= 500)
+                end
             end
         end
 
         entry.hCpu[idx] = entry.cpu or 0
         entry.hMem[idx] = entry.mem or 0
-        if not entry.tool then totalMem = totalMem + (entry.mem or 0) end
+        entry.hMemRate[idx] = entry.memRate or 0
+        if not entry.tool then
+            totalMem = totalMem + (entry.mem or 0)
+            totalMemRate = totalMemRate + (entry.memRate or 0)
+        end
     end
 
+    data.sampleSpikes[idx] = #sampleSpikes > 0 and sampleSpikes or nil
     if overall then overall = math.max(0, overall - toolCpu) end
     data.overall = overall
     for _, name in ipairs(data.order) do
@@ -563,8 +844,20 @@ function BlizzTrackerProfiler:Sample()
     data.totalCpu[idx] = overall or 0
     data.totalApp[idx] = data.app or 0
     data.totalMem[idx] = totalMem
+    data.totalMemRate[idx] = totalMemRate
     data.memSum = totalMem
-    data.lua = collectgarbage("count")
+    local luaKb = collectgarbage("count")
+    if data.lastLua and data.lastLua > 0 then
+        local drop = data.lastLua - luaKb
+        if drop >= GC_MIN_DROP_KB and drop / data.lastLua >= GC_MIN_DROP_RATIO then
+            local mb = format("%.1f MB", drop / 1024)
+            BlizzTrackerProfiler:AddEvent("GC", mb)
+            PushSpike("GC", "Lua GC", "Lua GC", drop, "-" .. mb, drop >= 10240)
+        end
+    end
+
+    data.lastLua = luaKb
+    data.lua = luaKb
     local net = data.net
     local netDt = net.lastSample > 0 and math.max(0.1, now - net.lastSample) or math.max(0.1, BlizzTrackerProfiler:Get("INTERVAL") or 1)
     net.lastSample = now
@@ -573,14 +866,22 @@ function BlizzTrackerProfiler:Sample()
         entry.txRate = entry.winTx / netDt
         entry.rxRate = entry.winRx / netDt
         entry.msgRate = (entry.winTx + entry.winRx) / netDt
+        entry.txByteRate = entry.winTxBytes / netDt
+        entry.rxByteRate = entry.winRxBytes / netDt
         entry.byteRate = (entry.winTxBytes + entry.winRxBytes) / netDt
         entry.totalMsgs = entry.txTotal + entry.rxTotal
         entry.totalBytes = (entry.txBytesTotal + entry.rxBytesTotal) / 1024
         if entry.msgRate > entry.peakRate then entry.peakRate = entry.msgRate end
+        if (entry.msgRate >= 5 or entry.byteRate >= 2048) and CanLogCooldown("NET:" .. prefix, now) then
+            PushSpike("NET", prefix, entry.title, entry.msgRate, format("%.1f/s (%.0f B/s)", entry.msgRate, entry.byteRate), entry.msgRate >= 10)
+        end
+
         entry.hNet[idx] = entry.msgRate
         entry.hNetTx[idx] = entry.txRate
         entry.hNetRx[idx] = entry.rxRate
         entry.hNetBytes[idx] = entry.byteRate
+        entry.hNetTxBytes[idx] = entry.txByteRate
+        entry.hNetRxBytes[idx] = entry.rxByteRate
         entry.winTx = 0
         entry.winRx = 0
         entry.winTxBytes = 0
@@ -595,10 +896,21 @@ function BlizzTrackerProfiler:Sample()
     net.totalTxRate[idx] = net.txRate
     net.totalRxRate[idx] = net.rxRate
     net.totalBytesRate[idx] = net.byteRate
+    net.totalTxBytesRate[idx] = net.winTxBytes / netDt
+    net.totalRxBytesRate[idx] = net.winRxBytes / netDt
     net.winTx = 0
     net.winRx = 0
     net.winTxBytes = 0
     net.winRxBytes = 0
+
+    local es = data.eventStorm
+    local esDt = es.lastSample > 0 and math.max(0.1, now - es.lastSample) or netDt
+    es.lastSample = now
+    for _, ev in ipairs(es.order) do
+        es.rates[ev] = (es.counts[ev] or 0) / esDt
+        es.counts[ev] = 0
+    end
+
     TrimEvents()
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
@@ -664,6 +976,106 @@ function BlizzTrackerProfiler:PrintLoginWarning()
     print(border)
 end
 
+local function StripColor(text)
+    if type(text) ~= "string" then return "" end
+
+    return gsub(gsub(text, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
+end
+
+function BlizzTrackerProfiler:BuildReport()
+    local data = BlizzTrackerProfiler.Data
+    local lines = {}
+    local ver = BlizzTrackerProfiler:GetVersion() or ""
+    local build = BlizzTrackerProfiler.GetWoWBuild and BlizzTrackerProfiler:GetWoWBuild() or ""
+    local n = BlizzTrackerProfiler:GetSampleCount()
+    local span = 0
+    if n > 1 and data.startTime then span = math.max(0, (data.times[BlizzTrackerProfiler:GetIndex(n)] or 0) - data.startTime) end
+    tinsert(lines, format("=== BlizzTrackerProfiler v%s (%s) | Samples: %d | Runtime: %ds ===", ver, tostring(build), n, math.floor(span + 0.5)))
+    tinsert(lines, format("Overall CPU: %.2f ms | App Frame: %.2f ms | AddOn RAM: %.1f MB | Lua Total: %.1f MB", data.overall or 0, data.app or 0, (data.memSum or 0) / 1024, (data.lua or 0) / 1024))
+    local net = data.net
+    tinsert(lines, format("NET: %.2f msg/s (Sent: %d, Recv: %d, %.1f KB, Dup: %d, EmptySys: %d)", net.msgRate or 0, net.txTotal or 0, net.rxTotal or 0, ((net.txBytesTotal or 0) + (net.rxBytesTotal or 0)) / 1024, net.dupTotal or 0, net.emptySysTotal or 0))
+
+    local addons = {}
+    for _, name in ipairs(data.order) do
+        local entry = data.addons[name]
+        if entry and not entry.tool then tinsert(addons, entry) end
+    end
+
+    if BlizzTrackerProfiler:HasProfiler() and #addons > 0 then
+        table.sort(addons, function(a, b) return (a.cpu or 0) > (b.cpu or 0) end)
+        tinsert(lines, "")
+        tinsert(lines, "-- Top CPU AddOns --")
+        for i = 1, math.min(10, #addons) do
+            local e = addons[i]
+            tinsert(lines, format("  %2d. %-24s CPU: %6.2f ms | Avg: %6.2f | Peak: %6.2f | Share: %4.1f%% | >50:%d >100:%d >500:%d", i, e.name, e.cpu or 0, e.avg or 0, e.peak or 0, e.share or 0, e.over50 or 0, e.over100 or 0, e.over500 or 0))
+        end
+    end
+
+    if #addons > 0 then
+        table.sort(addons, function(a, b) return (a.memRate or 0) > (b.memRate or 0) end)
+        tinsert(lines, "")
+        tinsert(lines, "-- Top RAM Growth AddOns --")
+        for i = 1, math.min(8, #addons) do
+            local e = addons[i]
+            tinsert(lines, format("  %2d. %-24s RAM/s: %6.1f KB/s | RAM: %7.1f MB | Peak: %7.1f MB", i, e.name, e.memRate or 0, (e.mem or 0) / 1024, (e.memPeak or 0) / 1024))
+        end
+    end
+
+    if #net.order > 0 then
+        local prefixes = {}
+        for _, p in ipairs(net.order) do
+            tinsert(prefixes, net.prefixes[p])
+        end
+
+        table.sort(prefixes, function(a, b) return (a.totalMsgs or 0) > (b.totalMsgs or 0) end)
+        tinsert(lines, "")
+        tinsert(lines, "-- Top NET Prefixes --")
+        for i = 1, math.min(8, #prefixes) do
+            local e = prefixes[i]
+            local ops = {}
+            for op, st in pairs(e.opcodes) do
+                tinsert(ops, {op = op, n = st.tx + st.rx, tx = st.tx, rx = st.rx})
+            end
+
+            table.sort(ops, function(a, b) return a.n > b.n end)
+            local opParts = {}
+            for j = 1, math.min(3, #ops) do
+                tinsert(opParts, format("%s(%d/%d)", ops[j].op, ops[j].tx, ops[j].rx))
+            end
+
+            tinsert(lines, format("  %2d. %-20s %.2f/s (Peak %.2f) | Sent:%d Recv:%d | %.1f KB | Dup:%d | Ops: %s", i, e.name, e.msgRate or 0, e.peakRate or 0, e.txTotal or 0, e.rxTotal or 0, e.totalBytes or 0, e.dupCount or 0, table.concat(opParts, ", ")))
+        end
+    end
+
+    if #data.spikes > 0 then
+        tinsert(lines, "")
+        tinsert(lines, "-- Recent Spikes --")
+        for i = 1, math.min(15, #data.spikes) do
+            local s = data.spikes[i]
+            tinsert(lines, format("  [%s] %-3s %-20s %-16s (%s)", BlizzTrackerProfiler:FormatClock(s.t), s.kind, StripColor(s.title), s.detail, s.context or ""))
+        end
+    end
+
+    local es = data.eventStorm
+    if BlizzTrackerProfiler:Get("EVENTMONITOR") and #es.order > 0 then
+        local evs = {}
+        for _, ev in ipairs(es.order) do
+            tinsert(evs, {ev = ev, rate = es.rates[ev] or 0, total = es.totals[ev] or 0})
+        end
+
+        table.sort(evs, function(a, b) return a.total > b.total end)
+        tinsert(lines, "")
+        tinsert(lines, "-- Top WoW Events --")
+        for i = 1, math.min(10, #evs) do
+            tinsert(lines, format("  %2d. %-32s %.1f/s | Total: %d", i, evs[i].ev, evs[i].rate, evs[i].total))
+        end
+    end
+
+    tinsert(lines, "--- END OF BLIZZTRACKERPROFILER REPORT ---")
+
+    return table.concat(lines, "\n")
+end
+
 function BlizzTrackerProfiler:OnInitialize(event, ...)
     if event == "ADDON_LOADED" then
         local addonName = ...
@@ -683,6 +1095,7 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
                 })
             end
 
+            BlizzTrackerProfiler:ApplyEventMonitor()
             BlizzTrackerProfiler:RefreshAddonList()
             HookAddonMessages()
             BlizzTrackerProfiler:RestartTicker()
@@ -705,6 +1118,18 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
     elseif event == "ENCOUNTER_END" then
         local _, encounterName = ...
         BlizzTrackerProfiler:AddEvent("ENC_END", SafeText(encounterName))
+    elseif event == "ZONE_CHANGED_NEW_AREA" then
+        BlizzTrackerProfiler:AddEvent("ZONE", SafeText(GetRealZoneText and GetRealZoneText()))
+    elseif event == "CHAT_MSG_SYSTEM" then
+        local msg = ...
+        if BlizzTrackerProfiler:CanAccessValue(msg) and msg == "" then
+            local net = BlizzTrackerProfiler.Data.net
+            if net.lastGuildTxPrefix and GetTime() - (net.lastGuildTxTime or 0) <= 1.5 then
+                local entry = net.prefixes[net.lastGuildTxPrefix]
+                if entry then entry.emptySys = (entry.emptySys or 0) + 1 end
+                net.emptySysTotal = (net.emptySysTotal or 0) + 1
+            end
+        end
     elseif event == "PLAYER_ENTERING_WORLD" then
         BlizzTrackerProfiler:AddEvent("LOADING", SafeText(GetRealZoneText and GetRealZoneText()))
         if not loginWarned then
@@ -721,8 +1146,8 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
             end
         end
     elseif event == "CHAT_MSG_ADDON" or event == "CHAT_MSG_ADDON_LOGGED" then
-        local prefix, message, chatType = ...
-        RecordNetMessage(false, prefix, message, chatType)
+        local prefix, message, chatType, sender = ...
+        RecordNetMessage(false, prefix, message, chatType, sender)
     end
 end
 
@@ -734,6 +1159,8 @@ f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 BlizzTrackerProfiler:RegisterEvent(f, "ENCOUNTER_START")
 BlizzTrackerProfiler:RegisterEvent(f, "ENCOUNTER_END")
+BlizzTrackerProfiler:RegisterEvent(f, "ZONE_CHANGED_NEW_AREA")
+BlizzTrackerProfiler:RegisterEvent(f, "CHAT_MSG_SYSTEM")
 BlizzTrackerProfiler:RegisterEvent(f, "CHAT_MSG_ADDON")
 BlizzTrackerProfiler:RegisterEvent(f, "CHAT_MSG_ADDON_LOGGED")
 f:SetScript("OnEvent", BlizzTrackerProfiler.OnInitialize)

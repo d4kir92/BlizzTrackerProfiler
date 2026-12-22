@@ -4,6 +4,7 @@ local btp_settings = nil
 local whatsNew = nil
 local whatsNewPending = false
 local designControl = nil
+local eventMonitorControl = nil
 local DEFAULT_WIDTH = 580
 local DEFAULT_HEIGHT = 520
 local MIN_WIDTH = 510
@@ -28,12 +29,12 @@ local function SetCollapsed(key, collapsed)
     end
 end
 
-local function AddToggle(key, label, tooltip, onChange)
-    btp_settings:AddCheckbox({
+local function AddToggle(key, label, tooltip, onChange, added)
+    return btp_settings:AddCheckbox({
         ["label"] = label,
         ["tooltip"] = tooltip,
         ["search"] = key,
-        ["added"] = ADDED,
+        ["added"] = added or ADDED,
         ["value"] = BlizzTrackerProfiler:Get(key),
         ["func"] = function(value)
             BlizzTrackerProfiler:Set(key, value)
@@ -63,6 +64,10 @@ end
 
 function BlizzTrackerProfiler:SyncDesignControl(value)
     if designControl and designControl.SetValue then designControl:SetValue(value or BlizzTrackerProfiler:GetDesign()) end
+end
+
+function BlizzTrackerProfiler:SyncEventMonitorControl(value)
+    if eventMonitorControl and eventMonitorControl.SetChecked then eventMonitorControl:SetChecked(value == true) end
 end
 
 function BlizzTrackerProfiler:TryShowWhatsNew()
@@ -182,6 +187,8 @@ function BlizzTrackerProfiler:InitSettings()
     })
 
     AddToggle("BACKGROUND", "LID_BACKGROUND", "LID_BACKGROUND_TT")
+    eventMonitorControl = AddToggle("EVENTMONITOR", "LID_EVENTMONITOR", "LID_EVENTMONITOR_TT", function() BlizzTrackerProfiler:ApplyEventMonitor() end, ADDED_MODERN)
+    AddToggle("AUTOD4CAPTURE", "LID_AUTOD4CAPTURE", "LID_AUTOD4CAPTURE_TT", nil, ADDED_MODERN)
     AddValueSlider("INTERVAL", "LID_INTERVAL", 0.5, 10, 0.5, 1, function() BlizzTrackerProfiler:RestartTicker() end)
     AddValueSlider("MEMINTERVAL", "LID_MEMINTERVAL", 1, 60, 1, 0)
     AddValueSlider("HISTORY", "LID_HISTORY", 60, 1800, 60, 0, function() BlizzTrackerProfiler:ClearHistory() end)
@@ -203,6 +210,10 @@ function BlizzTrackerProfiler:InitSettings()
     AddToggle("MK_MAP", "LID_MK_MAP")
     AddToggle("MK_ENCOUNTER", "LID_MK_ENCOUNTER")
     AddToggle("MK_LOADING", "LID_MK_LOADING")
+    AddToggle("MK_ZONE", "LID_MK_ZONE", nil, nil, ADDED_MODERN)
+    AddToggle("MK_GC", "LID_MK_GC", nil, nil, ADDED_MODERN)
+    AddToggle("MK_SPIKE", "LID_MK_SPIKE", nil, nil, ADDED_MODERN)
+    AddToggle("MK_MANUAL", "LID_MK_MANUAL", nil, nil, ADDED_MODERN)
     btp_settings:ResumeLayout()
 end
 
