@@ -4,11 +4,15 @@ local BOTTOM = 16
 local TOP = 18
 local RIGHT = 8
 local AXIS2 = 50
-local LEGEND_WIDTH = 120
-local LEGEND_LINE = 13
+local LEGEND_WIDTH = 124
+local LEGEND_LINE = 14
 local LEGEND_SWATCH = 8
 local GRIDLINES = 4
 local XLABELS = 5
+local DASH_LEN = 6
+local GAP_LEN = 4
+local DASH_PERIOD = DASH_LEN + GAP_LEN
+local MAX_DASHES = 240
 local NICE = {1, 2, 2.5, 5, 10}
 local GraphMixin = {}
 local function NiceCeil(value, minimum)
@@ -165,14 +169,16 @@ end
 
 function GraphMixin:LayoutAxes()
     local dual = self.dual == true
+    local top = self.topMargin or TOP
     local rightInset = LEGEND_WIDTH + RIGHT * 2 + (dual and AXIS2 or 0)
-    local h = self:GetHeight() - TOP - BOTTOM
+    local h = self:GetHeight() - top - BOTTOM
     local w = self:GetWidth() - LEFT - rightInset
-    if self.layoutDual ~= dual then
+    if self.layoutDual ~= dual or self.layoutTop ~= top then
         self.layoutDual = dual
+        self.layoutTop = top
         self.rightInset = rightInset
         self.plot:ClearAllPoints()
-        self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", LEFT, -TOP)
+        self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", LEFT, -top)
         self.plot:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.rightInset, BOTTOM)
         if not dual then
             for i = 0, GRIDLINES do
@@ -212,11 +218,55 @@ function GraphMixin:LayoutAxes()
     end
 end
 
+function GraphMixin:DrawSegment(x1, y1, x2, y2, thickness, color, alpha)
+    local line = self:Acquire("lines", NewLine)
+    line:SetThickness(thickness)
+    line:SetColorTexture(color[1], color[2], color[3], alpha)
+    line:SetStartPoint("BOTTOMLEFT", self.plot, x1, y1)
+    line:SetEndPoint("BOTTOMLEFT", self.plot, x2, y2)
+end
+
+function GraphMixin:DrawDashedSegment(px, py, x, y, thickness, color, alpha, dashPhase, dashCount)
+    local dx = x - px
+    local dy = y - py
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= 0.01 then return dashPhase, dashCount end
+    local pos = 0
+    while pos < dist do
+        local inPeriod = (dashPhase + pos) % DASH_PERIOD
+        if inPeriod < DASH_LEN then
+            local segEnd = math.min(dist, pos + (DASH_LEN - inPeriod))
+            if segEnd - pos >= 0.4 then
+                local t1 = pos / dist
+                local t2 = segEnd / dist
+                self:DrawSegment(px + dx * t1, py + dy * t1, px + dx * t2, py + dy * t2, thickness, color, alpha)
+                dashCount = dashCount + 1
+                if dashCount >= MAX_DASHES then
+                    if segEnd < dist then self:DrawSegment(px + dx * t2, py + dy * t2, x, y, thickness, color, alpha * 0.65) end
+                    break
+                end
+            end
+
+            pos = segEnd
+        else
+            pos = math.min(dist, pos + (DASH_PERIOD - inPeriod))
+        end
+    end
+
+    return (dashPhase + dist) % DASH_PERIOD, dashCount
+end
+
 function GraphMixin:DrawSeries(series, n)
     local data = BlizzTrackerProfiler.Data
     local buckets = math.max(2, math.floor(self.plotWidth / 2))
     local step = math.max(1, n / buckets)
     local px, py = nil, nil
+    local dashed = series.dashed == true
+    local thickness = series.thickness or 1.5
+    local color = series.color
+    local alpha = series.alpha or 1
+    local dashPhase = 0
+    local dashCount = 0
     local k = 1
     while k <= n do
         local last = math.min(n, math.floor(k + step - 1))
@@ -234,11 +284,11 @@ function GraphMixin:DrawSeries(series, n)
         local x = self:TimeToX(bestT)
         local y = self:ValueToY(best, series.axis)
         if px then
-            local line = self:Acquire("lines", NewLine)
-            line:SetThickness(series.thickness or 1.5)
-            line:SetColorTexture(series.color[1], series.color[2], series.color[3], series.alpha or 1)
-            line:SetStartPoint("BOTTOMLEFT", self.plot, px, py)
-            line:SetEndPoint("BOTTOMLEFT", self.plot, x, y)
+            if not dashed or dashCount >= MAX_DASHES then
+                self:DrawSegment(px, py, x, y, thickness, color, dashed and (alpha * 0.65) or alpha)
+            else
+                dashPhase, dashCount = self:DrawDashedSegment(px, py, x, y, thickness, color, alpha, dashPhase, dashCount)
+            end
         end
 
         px, py = x, y
@@ -297,7 +347,7 @@ function GraphMixin:Render(series, axes)
     self.axisTitle2:SetText(dual and axes[2].title or "")
     self:ReleaseAll()
     self.plotWidth = self:GetWidth() - LEFT - self.rightInset
-    self.plotHeight = self:GetHeight() - TOP - BOTTOM
+    self.plotHeight = self:GetHeight() - (self.topMargin or TOP) - BOTTOM
     local data = BlizzTrackerProfiler.Data
     local n = BlizzTrackerProfiler:GetSampleCount()
     self.n = n
@@ -399,8 +449,8 @@ function GraphMixin:UpdateHover(force)
     local order = self.tooltipOrder or {}
     self.tooltipOrder = order
     wipe(order)
-    for i, s in ipairs(self.series) do
-        order[i] = s
+    for _, s in ipairs(self.series) do
+        if not s.skipTooltip then tinsert(order, s) end
     end
 
     table.sort(
@@ -408,8 +458,10 @@ function GraphMixin:UpdateHover(force)
         function(a, b)
             local aa, ab = a.axis or 1, b.axis or 1
             if aa ~= ab then return aa < ab end
+            local va = a.sortValues and (a.sortValues[idx] or 0) or (a.values[idx] or 0)
+            local vb = b.sortValues and (b.sortValues[idx] or 0) or (b.values[idx] or 0)
 
-            return (a.values[idx] or 0) > (b.values[idx] or 0)
+            return va > vb
         end
     )
 
@@ -421,16 +473,27 @@ function GraphMixin:UpdateHover(force)
             lastAxis = axis
         end
 
-        local val = self.axes[axis].format(s.values[idx] or 0)
-        if s.txValues and s.rxValues then
+        local val
+        if s.splitNet and s.txValues and s.rxValues then
             val = format(
-                "%s  |cff999999(%s: %s, %s: %s)|r",
-                val,
+                "%s: %s   %s: %s",
                 BlizzTrackerProfiler:Trans("LID_COL_TXTOTAL"),
                 self.axes[axis].format(s.txValues[idx] or 0),
                 BlizzTrackerProfiler:Trans("LID_COL_RXTOTAL"),
                 self.axes[axis].format(s.rxValues[idx] or 0)
             )
+        else
+            val = self.axes[axis].format(s.values[idx] or 0)
+            if s.txValues and s.rxValues then
+                val = format(
+                    "%s  |cff999999(%s: %s, %s: %s)|r",
+                    val,
+                    BlizzTrackerProfiler:Trans("LID_COL_TXTOTAL"),
+                    self.axes[axis].format(s.txValues[idx] or 0),
+                    BlizzTrackerProfiler:Trans("LID_COL_RXTOTAL"),
+                    self.axes[axis].format(s.rxValues[idx] or 0)
+                )
+            end
         end
 
         GameTooltip:AddDoubleLine(s.label, val, s.color[1], s.color[2], s.color[3], 1, 1, 1)
@@ -445,6 +508,59 @@ function GraphMixin:UpdateHover(force)
     end
 
     GameTooltip:Show()
+end
+
+function GraphMixin:SetTopMargin(top)
+    self.topMargin = top
+    if top and top < TOP and self.markerLegend then self.markerLegend:Hide() end
+    self:LayoutAxes()
+end
+
+function GraphMixin:ApplyDesign(palette)
+    if palette then
+        SetColor(self.bg, palette.panel[1], palette.panel[2], palette.panel[3], palette.panel[4])
+        if self.plotBg then
+            SetColor(self.plotBg, palette.plot[1], palette.plot[2], palette.plot[3], palette.plot[4])
+            self.plotBg:Show()
+        end
+
+        for i = 0, GRIDLINES do
+            local gc = i == 0 and palette.gridZero or palette.grid
+            SetColor(self.ylabels[i].grid, gc[1], gc[2], gc[3], gc[4])
+            self.ylabels[i]:SetTextColor(palette.text[1], palette.text[2], palette.text[3], 0.9)
+            self.ylabels2[i]:SetTextColor(palette.text[1], palette.text[2], palette.text[3], 0.9)
+        end
+
+        for i = 1, XLABELS do
+            self.xlabels[i]:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+        end
+
+        SetColor(self.legendSep, palette.divider[1], palette.divider[2], palette.divider[3], palette.divider[4])
+        SetColor(self.cursor, palette.cursor[1], palette.cursor[2], palette.cursor[3], palette.cursor[4])
+        self.legendHint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+        self.axisTitle1:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+        self.axisTitle2:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+        self.empty:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+    else
+        SetColor(self.bg, 0, 0, 0, 0.45)
+        if self.plotBg then self.plotBg:Hide() end
+        for i = 0, GRIDLINES do
+            SetColor(self.ylabels[i].grid, 1, 1, 1, i == 0 and 0.25 or 0.08)
+            self.ylabels[i]:SetTextColor(1, 1, 1, 1)
+            self.ylabels2[i]:SetTextColor(1, 1, 1, 1)
+        end
+
+        for i = 1, XLABELS do
+            self.xlabels[i]:SetTextColor(0.5, 0.5, 0.5, 1)
+        end
+
+        SetColor(self.legendSep, 1, 1, 1, 0.1)
+        SetColor(self.cursor, 1, 1, 1, 0.5)
+        self.legendHint:SetTextColor(0.5, 0.5, 0.5, 1)
+        self.axisTitle1:SetTextColor(1, 0.82, 0, 1)
+        self.axisTitle2:SetTextColor(1, 0.82, 0, 1)
+        self.empty:SetTextColor(0.5, 0.5, 0.5, 1)
+    end
 end
 
 function BlizzTrackerProfiler:CreateGraph(parent)
@@ -465,17 +581,20 @@ function BlizzTrackerProfiler:CreateGraph(parent)
         ["used"] = 0
     }
 
-    g.bg = g:CreateTexture(nil, "BACKGROUND")
+    g.bg = g:CreateTexture(nil, "BACKGROUND", nil, 0)
     g.bg:SetAllPoints(g)
     SetColor(g.bg, 0, 0, 0, 0.45)
     g.plot = CreateFrame("Frame", nil, g)
     g.plot:SetClipsChildren(true)
+    g.plotBg = g:CreateTexture(nil, "BACKGROUND", nil, 1)
+    g.plotBg:SetAllPoints(g.plot)
+    g.plotBg:Hide()
     g.ylabels = {}
     g.ylabels2 = {}
     for i = 0, GRIDLINES do
         g.ylabels2[i] = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         g.ylabels2[i]:SetJustifyH("LEFT")
-        local grid = g:CreateTexture(nil, "BACKGROUND", nil, 1)
+        local grid = g:CreateTexture(nil, "BACKGROUND", nil, 2)
         SetColor(grid, 1, 1, 1, i == 0 and 0.25 or 0.08)
         grid:SetHeight(1)
         grid:SetPoint("LEFT", g.plot, "BOTTOMLEFT", 0, 0)

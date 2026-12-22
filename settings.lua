@@ -1,9 +1,16 @@
 local _, BlizzTrackerProfiler = ...
 BlizzTrackerProfiler:SetAddonOutput()
 local btp_settings = nil
-local DEFAULT_WIDTH = 460
+local whatsNew = nil
+local whatsNewPending = false
+local designControl = nil
+local DEFAULT_WIDTH = 580
 local DEFAULT_HEIGHT = 520
+local MIN_WIDTH = 510
+local MIN_HEIGHT = 260
+local NAV_WIDTH = 150
 local ADDED = "2026-11-28"
+local ADDED_MODERN = "2026-12-22"
 local function GetCollapsed(key)
     if key == nil then return nil end
     if type(BTPTAB["COLLAPSED"]) ~= "table" then return nil end
@@ -54,23 +61,64 @@ local function AddValueSlider(key, label, vmin, vmax, step, decimals, onChange)
     })
 end
 
+function BlizzTrackerProfiler:SyncDesignControl(value)
+    if designControl and designControl.SetValue then designControl:SetValue(value or BlizzTrackerProfiler:GetDesign()) end
+end
+
+function BlizzTrackerProfiler:TryShowWhatsNew()
+    if whatsNew == nil then return end
+    if InCombatLockdown and BlizzTrackerProfiler:CanAccessValue(InCombatLockdown()) and InCombatLockdown() == true then
+        whatsNewPending = true
+
+        return
+    end
+
+    whatsNewPending = false
+    whatsNew:ShowIfNew()
+end
+
+function BlizzTrackerProfiler:FlushPendingWhatsNew()
+    if whatsNewPending then BlizzTrackerProfiler:TryShowWhatsNew() end
+end
+
 function BlizzTrackerProfiler:InitSettings()
     if BTPTAB["MMBTN"] == nil then BTPTAB["MMBTN"] = true end
+    if not BlizzTrackerProfiler:GV(BTPTAB, "NAVWIDENED", false) then
+        local savedWidth = BlizzTrackerProfiler:GV(BTPTAB, "SETTINGSWIDTH", nil)
+        if type(savedWidth) == "number" then BlizzTrackerProfiler:SV(BTPTAB, "SETTINGSWIDTH", savedWidth + NAV_WIDTH) end
+        BlizzTrackerProfiler:SV(BTPTAB, "NAVWIDENED", true)
+    end
+
+    local title = format("|T%s:16:16:0:0|t BlizzTrackerProfiler v%s", BlizzTrackerProfiler:GetAddonIcon(), BlizzTrackerProfiler:GetVersion())
     btp_settings = BlizzTrackerProfiler:CreateUIWindow({
         ["name"] = "BlizzTrackerProfilerSettings",
         ["pTab"] = {"CENTER"},
-        ["width"] = BlizzTrackerProfiler:GV(BTPTAB, "SETTINGSWIDTH", DEFAULT_WIDTH),
-        ["height"] = BlizzTrackerProfiler:GV(BTPTAB, "SETTINGSHEIGHT", DEFAULT_HEIGHT),
-        ["minWidth"] = 360,
-        ["minHeight"] = 240,
+        ["width"] = math.max(MIN_WIDTH, BlizzTrackerProfiler:GV(BTPTAB, "SETTINGSWIDTH", DEFAULT_WIDTH)),
+        ["height"] = math.max(MIN_HEIGHT, BlizzTrackerProfiler:GV(BTPTAB, "SETTINGSHEIGHT", DEFAULT_HEIGHT)),
+        ["minWidth"] = MIN_WIDTH,
+        ["minHeight"] = MIN_HEIGHT,
+        ["navigation"] = true,
         ["onResize"] = function(width, height)
             BlizzTrackerProfiler:SV(BTPTAB, "SETTINGSWIDTH", width)
             BlizzTrackerProfiler:SV(BTPTAB, "SETTINGSHEIGHT", height)
         end,
         ["getCollapsed"] = function(key) return GetCollapsed(key) end,
         ["setCollapsed"] = function(key, collapsed) SetCollapsed(key, collapsed) end,
-        ["title"] = format("|T%s:16:16:0:0|t BlizzTrackerProfiler v%s", BlizzTrackerProfiler:GetAddonIcon(), BlizzTrackerProfiler:GetVersion())
+        ["title"] = title
     })
+
+    BTPTAB["WHATSNEW"] = BTPTAB["WHATSNEW"] or {}
+    if BlizzTrackerProfiler.CreateUIWhatsNew then
+        whatsNew = BlizzTrackerProfiler:CreateUIWhatsNew({
+            ["name"] = "BlizzTrackerProfilerWhatsNew",
+            ["title"] = title,
+            ["db"] = BTPTAB["WHATSNEW"],
+            ["since"] = ADDED_MODERN,
+            ["getSettings"] = function() return btp_settings end
+        })
+
+        BlizzTrackerProfiler.WhatsNew = whatsNew
+    end
 
     btp_settings:SuspendLayout()
     btp_settings:AddSearch()
@@ -79,6 +127,22 @@ function BlizzTrackerProfiler:InitSettings()
         ["label"] = "LID_GENERAL",
         ["key"] = "GENERAL",
         ["search"] = "GENERAL"
+    })
+
+    designControl = btp_settings:AddDropdown({
+        ["label"] = "LID_DESIGN",
+        ["tooltip"] = "LID_DESIGN_TT",
+        ["whatsNew"] = "LID_DESIGN_TT",
+        ["search"] = "DESIGN MODERN MATERIAL FOREVER",
+        ["added"] = ADDED_MODERN,
+        ["value"] = BlizzTrackerProfiler:GetDesign(),
+        ["choices"] = {
+            {["value"] = "modern", ["label"] = "LID_DESIGNMODERN"},
+            {["value"] = "materialdark", ["label"] = "LID_DESIGNMATERIALDARK"},
+            {["value"] = "materiallight", ["label"] = "LID_DESIGNMATERIALLIGHT"},
+            {["value"] = "forever", ["label"] = "LID_DESIGNFOREVER"},
+        },
+        ["func"] = function(value) BlizzTrackerProfiler:SetDesign(value) end
     })
 
     btp_settings:AddCheckbox({
@@ -108,6 +172,8 @@ function BlizzTrackerProfiler:InitSettings()
             end
         })
     end
+
+    if whatsNew then whatsNew:AddSettingsCheckbox(btp_settings, ADDED_MODERN) end
 
     btp_settings:AddCategory({
         ["label"] = "LID_RECORDING",

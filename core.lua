@@ -18,6 +18,7 @@ BlizzTrackerProfiler.Defaults = {
     ["GRAPHHEIGHT"] = 180,
     ["MODE"] = "CPU",
     ["NETDIR"] = "ALL",
+    ["DESIGN"] = "modern",
     ["SORTKEY"] = "cpu",
     ["SORTASC"] = false,
     ["SHOWTOTAL"] = true,
@@ -25,6 +26,85 @@ BlizzTrackerProfiler.Defaults = {
     ["MK_MAP"] = true,
     ["MK_ENCOUNTER"] = true,
     ["MK_LOADING"] = true,
+}
+
+BlizzTrackerProfiler.DesignOrder = {"modern", "materialdark", "materiallight", "forever"}
+BlizzTrackerProfiler.DesignPalettes = {
+    ["modern"] = {
+        ["light"] = false,
+        ["window"] = {0.067, 0.071, 0.082, 0.98},
+        ["edge"] = {0.2, 0.215, 0.25, 1},
+        ["header"] = {0.09, 0.095, 0.112, 1},
+        ["panel"] = {0.098, 0.102, 0.12, 1},
+        ["plot"] = {0.055, 0.059, 0.07, 1},
+        ["control"] = {0.135, 0.143, 0.168, 1},
+        ["hover"] = {0.185, 0.198, 0.232, 1},
+        ["selected"] = {0.16, 0.235, 0.3, 1},
+        ["border"] = {0.22, 0.235, 0.275, 1},
+        ["divider"] = {0.18, 0.195, 0.23, 1},
+        ["accent"] = {0.36, 0.78, 0.98, 1},
+        ["accentSoft"] = {0.36, 0.78, 0.98, 0.16},
+        ["danger"] = {0.92, 0.3, 0.32, 1},
+        ["dangerBg"] = {0.34, 0.12, 0.13, 1},
+        ["title"] = {1, 0.82, 0.2, 1},
+        ["text"] = {0.93, 0.94, 0.96, 1},
+        ["muted"] = {0.6, 0.62, 0.68, 1},
+        ["stripe"] = {1, 1, 1, 0.035},
+        ["rowHover"] = {0.36, 0.78, 0.98, 0.11},
+        ["grid"] = {1, 1, 1, 0.08},
+        ["gridZero"] = {1, 1, 1, 0.24},
+        ["cursor"] = {1, 1, 1, 0.55},
+    },
+    ["materialdark"] = {
+        ["light"] = false,
+        ["window"] = {0.078, 0.071, 0.094, 0.98},
+        ["edge"] = {0.26, 0.24, 0.29, 1},
+        ["header"] = {0.114, 0.106, 0.125, 1},
+        ["panel"] = {0.118, 0.114, 0.13, 1},
+        ["plot"] = {0.067, 0.063, 0.078, 1},
+        ["control"] = {0.165, 0.157, 0.185, 1},
+        ["hover"] = {0.22, 0.21, 0.245, 1},
+        ["selected"] = {0.28, 0.22, 0.36, 1},
+        ["border"] = {0.286, 0.271, 0.31, 1},
+        ["divider"] = {0.22, 0.21, 0.25, 1},
+        ["accent"] = {0.816, 0.737, 1, 1},
+        ["accentSoft"] = {0.816, 0.737, 1, 0.16},
+        ["danger"] = {0.95, 0.42, 0.45, 1},
+        ["dangerBg"] = {0.34, 0.14, 0.16, 1},
+        ["title"] = {0.92, 0.89, 0.96, 1},
+        ["text"] = {0.92, 0.9, 0.94, 1},
+        ["muted"] = {0.62, 0.6, 0.66, 1},
+        ["stripe"] = {1, 1, 1, 0.035},
+        ["rowHover"] = {0.816, 0.737, 1, 0.1},
+        ["grid"] = {1, 1, 1, 0.08},
+        ["gridZero"] = {1, 1, 1, 0.24},
+        ["cursor"] = {0.95, 0.92, 1, 0.55},
+    },
+    ["materiallight"] = {
+        ["light"] = true,
+        ["window"] = {0.565, 0.643, 0.682, 0.98},
+        ["edge"] = {0.29, 0.37, 0.41, 1},
+        ["header"] = {0.471, 0.565, 0.612, 1},
+        ["panel"] = {0.455, 0.545, 0.592, 1},
+        ["plot"] = {0.21, 0.26, 0.29, 0.95},
+        ["control"] = {0.365, 0.465, 0.515, 1},
+        ["hover"] = {0.31, 0.41, 0.46, 1},
+        ["selected"] = {0.22, 0.34, 0.42, 1},
+        ["border"] = {0.271, 0.353, 0.392, 1},
+        ["divider"] = {0.32, 0.41, 0.45, 1},
+        ["accent"] = {0.75, 0.91, 1, 1},
+        ["accentSoft"] = {0.082, 0.396, 0.753, 0.35},
+        ["danger"] = {1, 0.45, 0.42, 1},
+        ["dangerBg"] = {0.48, 0.16, 0.16, 1},
+        ["title"] = {1, 1, 1, 1},
+        ["text"] = {0.98, 0.99, 1, 1},
+        ["muted"] = {0.86, 0.9, 0.93, 1},
+        ["stripe"] = {0, 0, 0, 0.08},
+        ["rowHover"] = {1, 1, 1, 0.14},
+        ["grid"] = {1, 1, 1, 0.1},
+        ["gridZero"] = {1, 1, 1, 0.28},
+        ["cursor"] = {1, 1, 1, 0.65},
+    },
 }
 
 BlizzTrackerProfiler.EventKinds = {
@@ -252,6 +332,32 @@ end
 function BlizzTrackerProfiler:Set(key, value)
     BTPTAB = BTPTAB or {}
     BTPTAB[key] = value
+end
+
+function BlizzTrackerProfiler:GetDesign()
+    local value = BlizzTrackerProfiler:Get("DESIGN")
+    if value ~= "forever" and BlizzTrackerProfiler.DesignPalettes[value] == nil then value = "modern" end
+
+    return value
+end
+
+function BlizzTrackerProfiler:IsModernDesign()
+    return BlizzTrackerProfiler:GetDesign() ~= "forever"
+end
+
+function BlizzTrackerProfiler:GetDesignPalette()
+    local design = BlizzTrackerProfiler:GetDesign()
+    if design == "forever" then return nil end
+
+    return BlizzTrackerProfiler.DesignPalettes[design] or BlizzTrackerProfiler.DesignPalettes["modern"]
+end
+
+function BlizzTrackerProfiler:SetDesign(value, fromShared)
+    if value ~= "forever" and BlizzTrackerProfiler.DesignPalettes[value] == nil then value = "modern" end
+    BlizzTrackerProfiler:Set("DESIGN", value)
+    if BlizzTrackerProfiler.ApplyWindowDesign then BlizzTrackerProfiler:ApplyWindowDesign() end
+    if BlizzTrackerProfiler.SyncDesignControl then BlizzTrackerProfiler:SyncDesignControl(value) end
+    if not fromShared and BlizzTrackerProfiler.SetSharedSetting then BlizzTrackerProfiler:SetSharedSetting("DESIGN", value) end
 end
 
 function BlizzTrackerProfiler:HasProfiler()
@@ -567,6 +673,16 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
             BlizzTrackerProfiler.Data.max = BlizzTrackerProfiler:Get("HISTORY")
             BlizzTrackerProfiler:InitSettings()
             BlizzTrackerProfiler:InitMinimapButton()
+            if BlizzTrackerProfiler.RegisterSharedSettings then
+                BlizzTrackerProfiler:RegisterSharedSettings({
+                    ["rawKeys"] = {"DESIGN"},
+                    ["getDB"] = function() return BTPTAB end,
+                    ["get"] = function() return BlizzTrackerProfiler:GetDesign() end,
+                    ["set"] = function(_, value) BlizzTrackerProfiler:SetDesign(value, true) end,
+                    ["onChange"] = function(_, value) BlizzTrackerProfiler:SetDesign(value, true) end,
+                })
+            end
+
             BlizzTrackerProfiler:RefreshAddonList()
             HookAddonMessages()
             BlizzTrackerProfiler:RestartTicker()
@@ -582,6 +698,7 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
         BlizzTrackerProfiler:AddEvent("COMBAT_START")
     elseif event == "PLAYER_REGEN_ENABLED" then
         BlizzTrackerProfiler:AddEvent("COMBAT_END")
+        if BlizzTrackerProfiler.FlushPendingWhatsNew then BlizzTrackerProfiler:FlushPendingWhatsNew() end
     elseif event == "ENCOUNTER_START" then
         local _, encounterName = ...
         BlizzTrackerProfiler:AddEvent("ENC_START", SafeText(encounterName))
@@ -593,8 +710,13 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
         if not loginWarned then
             loginWarned = true
             if C_Timer and C_Timer.After then
+                C_Timer.After(2, function()
+                    if BlizzTrackerProfiler.TryShowWhatsNew then BlizzTrackerProfiler:TryShowWhatsNew() end
+                end)
+
                 C_Timer.After(3, function() BlizzTrackerProfiler:PrintLoginWarning() end)
             else
+                if BlizzTrackerProfiler.TryShowWhatsNew then BlizzTrackerProfiler:TryShowWhatsNew() end
                 BlizzTrackerProfiler:PrintLoginWarning()
             end
         end
