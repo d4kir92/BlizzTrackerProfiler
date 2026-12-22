@@ -1550,6 +1550,12 @@ end
 
 local function UpdateSpikesPanel()
     if win == nil or win.spikesPanel == nil or not win.spikesPanel:IsShown() then return end
+    local panelH = win.spikesPanel:GetHeight()
+    if panelH and panelH > 0 then
+        local targetH = math.max(150, math.floor(panelH * 0.56))
+        if math.abs((win.spikesCard:GetHeight() or 0) - targetH) > 1 then win.spikesCard:SetHeight(targetH) end
+    end
+
     local data = BlizzTrackerProfiler.Data
     local spikes = data.spikes
     win.spikesTitle:SetText(BlizzTrackerProfiler:Trans("LID_SPIKES_TITLE", nil, #spikes))
@@ -1893,6 +1899,13 @@ local function CreateRowScroll()
     win.rowScroll:SetPoint("TOPLEFT", win.table, "TOPLEFT", 0, -HEADER_HEIGHT)
     win.rowScroll:SetPoint("BOTTOMRIGHT", win.table, "BOTTOMRIGHT", -22, 0)
     win.rowScroll:SetScript("OnVerticalScroll", function(sel, offset) FauxScrollFrame_OnVerticalScroll(sel, offset, ROW_HEIGHT, UpdateRows) end)
+    win.table:EnableMouseWheel(true)
+    win.table:SetScript(
+        "OnMouseWheel",
+        function(_, delta)
+            if ScrollFrameTemplate_OnMouseWheel then ScrollFrameTemplate_OnMouseWheel(win.rowScroll, delta) end
+        end
+    )
 end
 
 local function CreateSearch(parent)
@@ -2035,6 +2048,34 @@ local function CreateModernChrome()
     end)
 
     win.modernClose = close
+end
+
+local function ApplyReportPopupDesign()
+    if reportPopup == nil then return end
+    local palette = BlizzTrackerProfiler:GetDesignPalette()
+    if palette then
+        SetColorTable(reportPopup.bg, palette.window)
+        SetColorTable(reportPopup.scrollBg, palette.plot)
+        PaintBorderEdges(reportPopup.edges, palette.accent, true)
+        reportPopup.title:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+        reportPopup.hint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+    else
+        SetColor(reportPopup.bg, 0.05, 0.05, 0.07, 0.96)
+        SetColor(reportPopup.scrollBg, 0, 0, 0, 0.45)
+        PaintBorderEdges(reportPopup.edges, {1, 0.82, 0, 0.55}, true)
+        reportPopup.title:SetTextColor(1, 0.82, 0, 1)
+        reportPopup.hint:SetTextColor(0.6, 0.6, 0.6, 1)
+    end
+end
+
+local function SetReportScrollOffset(scroll, value)
+    if scroll == nil then return end
+    local sb = scroll.ScrollBar or (scroll.GetName and scroll:GetName() and _G[scroll:GetName() .. "ScrollBar"])
+    if sb and sb.SetValue then
+        sb:SetValue(value)
+    elseif scroll.SetVerticalScroll then
+        scroll:SetVerticalScroll(value)
+    end
 end
 
 function BlizzTrackerProfiler:ApplyWindowDesign()
@@ -2227,19 +2268,7 @@ function BlizzTrackerProfiler:ApplyWindowDesign()
         end
     end
 
-    if reportPopup then
-        if modern then
-            SetColorTable(reportPopup.bg, palette.window)
-            PaintBorderEdges(reportPopup.edges, palette.accent, true)
-            reportPopup.title:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
-            reportPopup.hint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
-        else
-            SetColor(reportPopup.bg, 0.05, 0.05, 0.07, 0.96)
-            PaintBorderEdges(reportPopup.edges, {1, 0.82, 0, 0.55}, true)
-            reportPopup.title:SetTextColor(1, 0.82, 0, 1)
-            reportPopup.hint:SetTextColor(0.6, 0.6, 0.6, 1)
-        end
-    end
+    ApplyReportPopupDesign()
 
     for _, button in ipairs(win.styledButtons or {}) do
         PaintStyledButton(button)
@@ -2413,6 +2442,7 @@ local function CreateSpikesPanel()
                 BlizzTrackerProfiler:Set("MODE", "MEM")
             end
 
+            ScrollToTop()
             BlizzTrackerProfiler:RefreshWindow()
         end)
 
@@ -2517,12 +2547,15 @@ function BlizzTrackerProfiler:ShowReportPopup()
         local scroll = CreateFrame("ScrollFrame", "BlizzTrackerProfilerReportScroll", pop, BlizzTrackerProfiler:CheckTemplates("UIPanelScrollFrameTemplate") and "UIPanelScrollFrameTemplate" or nil)
         scroll:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -32)
         scroll:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -32, 40)
+        pop.scrollBg = pop:CreateTexture(nil, "BACKGROUND", nil, 1)
+        pop.scrollBg:SetPoint("TOPLEFT", scroll, "TOPLEFT", -4, 4)
+        pop.scrollBg:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 4, -4)
         scroll:EnableMouseWheel(true)
         scroll:SetScript("OnMouseWheel", function(sel, delta)
             local cur = sel.GetVerticalScroll and sel:GetVerticalScroll() or 0
             local maxScroll = sel.GetVerticalScrollRange and sel:GetVerticalScrollRange() or 0
             local nextScroll = math.max(0, math.min(maxScroll, cur - delta * 36))
-            if sel.SetVerticalScroll then sel:SetVerticalScroll(nextScroll) end
+            SetReportScrollOffset(sel, nextScroll)
         end)
 
         local box = CreateFrame("EditBox", "BlizzTrackerProfilerReportBox", scroll)
@@ -2541,7 +2574,7 @@ function BlizzTrackerProfiler:ShowReportPopup()
 
         local refreshBtn = CreateStyledButton(pop, 22, 92, "LID_REPORT_REFRESH", nil, function()
             box:SetText(BlizzTrackerProfiler:BuildReport())
-            if scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
+            SetReportScrollOffset(scroll, 0)
             box:SetFocus()
             box:HighlightText()
         end)
@@ -2559,21 +2592,9 @@ function BlizzTrackerProfiler:ShowReportPopup()
         reportPopup = pop
     end
 
-    local palette = BlizzTrackerProfiler:GetDesignPalette()
-    if palette then
-        SetColorTable(reportPopup.bg, palette.window)
-        PaintBorderEdges(reportPopup.edges, palette.accent, true)
-        reportPopup.title:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
-        reportPopup.hint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
-    else
-        SetColor(reportPopup.bg, 0.05, 0.05, 0.07, 0.96)
-        PaintBorderEdges(reportPopup.edges, {1, 0.82, 0, 0.55}, true)
-        reportPopup.title:SetTextColor(1, 0.82, 0, 1)
-        reportPopup.hint:SetTextColor(0.6, 0.6, 0.6, 1)
-    end
-
+    ApplyReportPopupDesign()
     reportPopup.box:SetText(BlizzTrackerProfiler:BuildReport())
-    if reportPopup.scroll and reportPopup.scroll.SetVerticalScroll then reportPopup.scroll:SetVerticalScroll(0) end
+    SetReportScrollOffset(reportPopup.scroll, 0)
     reportPopup:Show()
     reportPopup:Raise()
     reportPopup.box:SetFocus()
@@ -2964,7 +2985,13 @@ function BlizzTrackerProfiler:InitWindow()
     win.status:SetWordWrap(false)
     if win.grip then win.grip:SetFrameLevel(win.statusBar:GetFrameLevel() + 10) end
     BlizzTrackerProfiler:ApplyWindowDesign()
-    win:HookScript("OnShow", function() BlizzTrackerProfiler:RefreshWindow() end)
+    win:HookScript("OnShow", function()
+        if not BlizzTrackerProfiler:Get("BACKGROUND") and not BlizzTrackerProfiler.Data.paused then
+            BlizzTrackerProfiler:ResetSampleClocks()
+        end
+
+        BlizzTrackerProfiler:RefreshWindow()
+    end)
     win:HookScript("OnHide", function() FinishResize(false) end)
 end
 

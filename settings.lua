@@ -186,7 +186,11 @@ function BlizzTrackerProfiler:InitSettings()
         ["search"] = "RECORDING"
     })
 
-    AddToggle("BACKGROUND", "LID_BACKGROUND", "LID_BACKGROUND_TT")
+    AddToggle("BACKGROUND", "LID_BACKGROUND", "LID_BACKGROUND_TT", function(value)
+        if value and not BlizzTrackerProfiler:IsWindowShown() and not BlizzTrackerProfiler.Data.paused then
+            BlizzTrackerProfiler:ResetSampleClocks()
+        end
+    end)
     eventMonitorControl = AddToggle("EVENTMONITOR", "LID_EVENTMONITOR", "LID_EVENTMONITOR_TT", function() BlizzTrackerProfiler:ApplyEventMonitor() end, ADDED_MODERN)
     AddToggle("AUTOD4CAPTURE", "LID_AUTOD4CAPTURE", "LID_AUTOD4CAPTURE_TT", nil, ADDED_MODERN)
     AddValueSlider("INTERVAL", "LID_INTERVAL", 0.5, 10, 0.5, 1, function() BlizzTrackerProfiler:RestartTicker() end)

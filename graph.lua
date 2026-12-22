@@ -16,7 +16,8 @@ local MAX_DASHES = 240
 local NICE = {1, 2, 2.5, 5, 10}
 local GraphMixin = {}
 local function NiceCeil(value, minimum)
-    if type(value) ~= "number" or value ~= value or value == math.huge then value = minimum end
+    minimum = (type(minimum) == "number" and minimum > 0) and minimum or 1
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then value = minimum end
     value = math.max(value, minimum)
     local pow = 10 ^ math.floor(math.log10(value))
     for _, m in ipairs(NICE) do
@@ -385,20 +386,22 @@ function GraphMixin:DrawEvents()
     local open = {}
     for _, event in ipairs(BlizzTrackerProfiler.Data.events) do
         local info = BlizzTrackerProfiler.EventKinds[event.kind]
-        if info and event.t >= self.tMin and event.t <= self.tMax then
-            local marker = self:Acquire("markers", NewMarker)
-            SetColor(marker, info.color[1], info.color[2], info.color[3], 0.8)
-            marker:ClearAllPoints()
-            local x = self:TimeToX(event.t)
-            marker:SetPoint("TOPLEFT", self.plot, "TOPLEFT", x, 0)
-            marker:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", x, 0)
-        end
+        if info and BlizzTrackerProfiler:Get("MK_" .. info.group) then
+            if event.t >= self.tMin and event.t <= self.tMax then
+                local marker = self:Acquire("markers", NewMarker)
+                SetColor(marker, info.color[1], info.color[2], info.color[3], 0.8)
+                marker:ClearAllPoints()
+                local x = self:TimeToX(event.t)
+                marker:SetPoint("TOPLEFT", self.plot, "TOPLEFT", x, 0)
+                marker:SetPoint("BOTTOMLEFT", self.plot, "BOTTOMLEFT", x, 0)
+            end
 
-        if info and info.opens then
-            open[info.opens] = event.t
-        elseif info and info.closes then
-            self:DrawShade(info.closes, open[info.closes] or self.tMin, event.t)
-            open[info.closes] = nil
+            if info.opens then
+                open[info.opens] = event.t
+            elseif info.closes then
+                self:DrawShade(info.closes, open[info.closes] or self.tMin, event.t)
+                open[info.closes] = nil
+            end
         end
     end
 
@@ -508,7 +511,7 @@ function GraphMixin:FindSample(t)
 end
 
 function GraphMixin:AddHoverSpikes(t, range)
-    if not self.showSpikes then return end
+    if not self.showSpikes or not BlizzTrackerProfiler:Get("MK_SPIKE") then return end
     local data = BlizzTrackerProfiler.Data
     local shown = 0
     for sk = self.startK or 1, self.n do
@@ -609,8 +612,8 @@ function GraphMixin:UpdateHover(force)
     local range = (self.tMax - self.tMin) / math.max(1, self.plotWidth) * 6
     self:AddHoverSpikes(t, range)
     for _, event in ipairs(BlizzTrackerProfiler.Data.events) do
-        if math.abs(event.t - t) <= range then
-            local info = BlizzTrackerProfiler.EventKinds[event.kind]
+        local info = BlizzTrackerProfiler.EventKinds[event.kind]
+        if info and BlizzTrackerProfiler:Get("MK_" .. info.group) and math.abs(event.t - t) <= range then
             GameTooltip:AddDoubleLine(BlizzTrackerProfiler:GetEventText(event), BlizzTrackerProfiler:FormatClock(event.t), info.color[1], info.color[2], info.color[3], 0.7, 0.7, 0.7)
         end
     end

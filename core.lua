@@ -644,6 +644,7 @@ function BlizzTrackerProfiler:ClearHistory()
     data.events = {}
     data.count = 0
     data.startTime = nil
+    data.lastMem = GetTime()
     data.lastLua = nil
     data.manualCount = 0
     data.max = BlizzTrackerProfiler:Get("HISTORY")
@@ -927,11 +928,13 @@ function BlizzTrackerProfiler:Sample()
     net.winRxBytes = 0
 
     local es = data.eventStorm
-    local esDt = es.lastSample > 0 and math.max(0.1, now - es.lastSample) or netDt
-    es.lastSample = now
-    for _, ev in ipairs(es.order) do
-        es.rates[ev] = (es.counts[ev] or 0) / esDt
-        es.counts[ev] = 0
+    if BlizzTrackerProfiler:Get("EVENTMONITOR") then
+        local esDt = es.lastSample > 0 and math.max(0.1, now - es.lastSample) or netDt
+        es.lastSample = now
+        for _, ev in ipairs(es.order) do
+            es.rates[ev] = (es.counts[ev] or 0) / esDt
+            es.counts[ev] = 0
+        end
     end
 
     TrimEvents()
@@ -943,17 +946,19 @@ function BlizzTrackerProfiler:RestartTicker()
     BlizzTrackerProfiler.ticker = C_Timer.NewTicker(BlizzTrackerProfiler:Get("INTERVAL"), function() BlizzTrackerProfiler:Sample() end)
 end
 
+function BlizzTrackerProfiler:ResetSampleClocks()
+    local data = BlizzTrackerProfiler.Data
+    local now = GetTime()
+    data.lastMem = now
+    data.net.lastSample = now
+    data.eventStorm.lastSample = now
+end
+
 function BlizzTrackerProfiler:SetPaused(paused)
     local data = BlizzTrackerProfiler.Data
     local wasPaused = data.paused == true
     data.paused = paused == true
-    if wasPaused and not data.paused then
-        local now = GetTime()
-        data.lastMem = now
-        data.net.lastSample = now
-        data.eventStorm.lastSample = now
-    end
-
+    if wasPaused and not data.paused then BlizzTrackerProfiler:ResetSampleClocks() end
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
 
@@ -1158,7 +1163,7 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
         BlizzTrackerProfiler:AddEvent("ZONE", SafeText(GetRealZoneText and GetRealZoneText()))
     elseif event == "CHAT_MSG_SYSTEM" then
         local msg = ...
-        if BlizzTrackerProfiler:CanAccessValue(msg) and msg == "" then
+        if IsRecordingActive() and BlizzTrackerProfiler:CanAccessValue(msg) and msg == "" then
             local net = BlizzTrackerProfiler.Data.net
             if net.lastGuildTxPrefix and GetTime() - (net.lastGuildTxTime or 0) <= 1.5 then
                 local entry = net.prefixes[net.lastGuildTxPrefix]
