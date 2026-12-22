@@ -515,9 +515,16 @@ end
 local function Readable(value)
     if value == nil then return nil end
     if not BlizzTrackerProfiler:CanAccessValue(value) then return nil end
-    if type(value) ~= "number" then return nil end
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return nil end
 
     return value
+end
+
+local function GetClampedNumber(key, minVal, maxVal)
+    local val = tonumber(BlizzTrackerProfiler:Get(key)) or BlizzTrackerProfiler.Defaults[key]
+    if val ~= val then val = BlizzTrackerProfiler.Defaults[key] end
+
+    return math.max(minVal, math.min(maxVal, val))
 end
 
 function BlizzTrackerProfiler:Get(key)
@@ -647,7 +654,7 @@ function BlizzTrackerProfiler:ClearHistory()
     data.lastMem = GetTime()
     data.lastLua = nil
     data.manualCount = 0
-    data.max = BlizzTrackerProfiler:Get("HISTORY")
+    data.max = math.floor(GetClampedNumber("HISTORY", 10, 1800) + 0.5)
     wipe(spikeCooldowns)
     wipe(d4CaptureCooldowns)
     for _, entry in pairs(data.addons) do
@@ -803,7 +810,7 @@ function BlizzTrackerProfiler:Sample()
     local data = BlizzTrackerProfiler.Data
     if not IsRecordingActive() then return end
     local now = GetTime()
-    local doMem = UpdateAddOnMemoryUsage ~= nil and now - data.lastMem >= BlizzTrackerProfiler:Get("MEMINTERVAL")
+    local doMem = UpdateAddOnMemoryUsage ~= nil and now - data.lastMem >= GetClampedNumber("MEMINTERVAL", 1, 60)
     local memDelta = now - data.lastMem
     if doMem then
         pcall(UpdateAddOnMemoryUsage)
@@ -883,7 +890,7 @@ function BlizzTrackerProfiler:Sample()
     data.lastLua = luaKb
     data.lua = luaKb
     local net = data.net
-    local netDt = net.lastSample > 0 and math.max(0.1, now - net.lastSample) or math.max(0.1, BlizzTrackerProfiler:Get("INTERVAL") or 1)
+    local netDt = net.lastSample > 0 and math.max(0.1, now - net.lastSample) or math.max(0.1, GetClampedNumber("INTERVAL", 0.5, 10))
     net.lastSample = now
     for _, prefix in ipairs(net.order) do
         local entry = net.prefixes[prefix]
@@ -943,7 +950,7 @@ end
 
 function BlizzTrackerProfiler:RestartTicker()
     if BlizzTrackerProfiler.ticker then BlizzTrackerProfiler.ticker:Cancel() end
-    BlizzTrackerProfiler.ticker = C_Timer.NewTicker(BlizzTrackerProfiler:Get("INTERVAL"), function() BlizzTrackerProfiler:Sample() end)
+    BlizzTrackerProfiler.ticker = C_Timer.NewTicker(GetClampedNumber("INTERVAL", 0.5, 10), function() BlizzTrackerProfiler:Sample() end)
 end
 
 function BlizzTrackerProfiler:ResetSampleClocks()
@@ -1123,7 +1130,7 @@ function BlizzTrackerProfiler:OnInitialize(event, ...)
         if addonName == AddonName then
             BlizzTrackerProfiler:SetVersion()
             BTPTAB = BTPTAB or {}
-            BlizzTrackerProfiler.Data.max = BlizzTrackerProfiler:Get("HISTORY")
+            BlizzTrackerProfiler.Data.max = math.floor(GetClampedNumber("HISTORY", 10, 1800) + 0.5)
             BlizzTrackerProfiler:InitSettings()
             BlizzTrackerProfiler:InitMinimapButton()
             if BlizzTrackerProfiler.RegisterSharedSettings then

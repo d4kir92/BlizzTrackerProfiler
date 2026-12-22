@@ -9,6 +9,8 @@ local GAP = 6
 local SWATCH = 10
 local DEFAULT_WIDTH = 960
 local DEFAULT_HEIGHT = 640
+local MIN_WIDTH = 880
+local MIN_HEIGHT = 480
 local NET_INSPECTOR_HEIGHT = 132
 local SPIKE_ROW_HEIGHT = 18
 local MAX_SPIKE_ROWS = 14
@@ -1312,6 +1314,25 @@ local function FormatGraphMs(v)
     return (v > 0 and v < 0.1 and format("%.3f", v) or FormatMs(v)) .. " ms"
 end
 
+local function GetGraphHeight()
+    local h = tonumber(BlizzTrackerProfiler:Get("GRAPHHEIGHT")) or BlizzTrackerProfiler.Defaults["GRAPHHEIGHT"]
+    if h ~= h then h = BlizzTrackerProfiler.Defaults["GRAPHHEIGHT"] end
+
+    return math.max(100, math.min(400, math.floor(h + 0.5)))
+end
+
+local function CountGraphed(mode)
+    local activeMode = mode or CurrentMode()
+    local graphed = GetGraphed(activeMode)
+    local pool = activeMode == "NET" and BlizzTrackerProfiler.Data.net.prefixes or BlizzTrackerProfiler.Data.addons
+    local n = 0
+    for key in pairs(graphed) do
+        if pool[key] ~= nil then n = n + 1 end
+    end
+
+    return n
+end
+
 local function UpdateGraph()
     local data = BlizzTrackerProfiler.Data
     local mode = CurrentMode()
@@ -1448,7 +1469,7 @@ local function UpdateGraph()
 
     win.graph.timeWindow = BlizzTrackerProfiler:Get("TIMEWINDOW") or 0
     win.graph.showSpikes = mode == "CPU" or mode == "BOTH"
-    win.graph:SetLegend(legend, next(graphed) == nil and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
+    win.graph:SetLegend(legend, CountGraphed(mode) == 0 and BlizzTrackerProfiler:Trans("LID_GRAPHHINT") or nil)
     local markers = ""
     for _, kind in ipairs({"COMBAT_START", "MAP_OPEN", "ENC_START", "ZONE", "GC", "MANUAL", "LOADING"}) do
         local info = BlizzTrackerProfiler.EventKinds[kind]
@@ -1614,16 +1635,6 @@ local function UpdateSpikesPanel()
     end
 end
 
-local function CountGraphed(mode)
-    local graphed = GetGraphed(mode)
-    local n = 0
-    for _ in pairs(graphed) do
-        n = n + 1
-    end
-
-    return n
-end
-
 local function UpdateTableTopBar()
     if win == nil or win.tableTitle == nil then return end
     local mode = CurrentMode()
@@ -1760,7 +1771,7 @@ end
 function BlizzTrackerProfiler:ApplyGraphHeight()
     if win == nil then return end
     win.applyingLayout = true
-    local h = BlizzTrackerProfiler:Get("GRAPHHEIGHT")
+    local h = GetGraphHeight()
     win.graph:SetHeight(h)
     if win.graphCard then win.graphCard:SetHeight(GRAPH_HEADER_HEIGHT + 2 + h) end
     win.applyingLayout = false
@@ -1987,6 +1998,7 @@ local function CreateHeaders()
                     BlizzTrackerProfiler:Set("SORTASC", column.key == "name")
                 end
 
+                ScrollToTop()
                 BlizzTrackerProfiler:RefreshWindow()
             end
         )
@@ -2603,13 +2615,15 @@ end
 
 function BlizzTrackerProfiler:InitWindow()
     if win then return end
+    local savedW = tonumber(BlizzTrackerProfiler:GV(BTPTAB, "WINDOWWIDTH", DEFAULT_WIDTH)) or DEFAULT_WIDTH
+    local savedH = tonumber(BlizzTrackerProfiler:GV(BTPTAB, "WINDOWHEIGHT", DEFAULT_HEIGHT)) or DEFAULT_HEIGHT
     win = BlizzTrackerProfiler:CreateUIWindow({
         ["name"] = "BlizzTrackerProfilerWindow",
         ["pTab"] = {"CENTER"},
-        ["width"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWWIDTH", DEFAULT_WIDTH),
-        ["height"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWHEIGHT", DEFAULT_HEIGHT),
-        ["minWidth"] = 880,
-        ["minHeight"] = 480,
+        ["width"] = math.max(MIN_WIDTH, savedW),
+        ["height"] = math.max(MIN_HEIGHT, savedH),
+        ["minWidth"] = MIN_WIDTH,
+        ["minHeight"] = MIN_HEIGHT,
         ["onResize"] = function(width, height)
             BlizzTrackerProfiler:SV(BTPTAB, "WINDOWWIDTH", width)
             BlizzTrackerProfiler:SV(BTPTAB, "WINDOWHEIGHT", height)
@@ -2682,7 +2696,7 @@ function BlizzTrackerProfiler:InitWindow()
     win.markBtn = CreateStyledButton(win.topBar, 24, 52, "LID_MARK", "LID_MARK_TT", function() BlizzTrackerProfiler:AddManualMarker() end, {["padding"] = 14})
     win.markBtn:SetPoint("RIGHT", win.reportBtn, "LEFT", -4, 0)
 
-    local graphHeight = BlizzTrackerProfiler:Get("GRAPHHEIGHT")
+    local graphHeight = GetGraphHeight()
     win.graphCard = CreateFrame("Frame", nil, win.body)
     win.graphCard:SetPoint("TOPLEFT", win.topBar, "BOTTOMLEFT", 0, -GAP)
     win.graphCard:SetPoint("TOPRIGHT", win.topBar, "BOTTOMRIGHT", 0, -GAP)
