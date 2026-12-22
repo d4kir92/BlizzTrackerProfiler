@@ -855,10 +855,10 @@ local function PlaceCells(parent, cells, widths, inset)
             cell:ClearAllPoints()
             if i == 1 then
                 cell:SetPoint("LEFT", parent, "LEFT", slot[1] + inset, 0)
-                cell:SetWidth(slot[2] - inset - 4)
+                cell:SetWidth(math.max(1, slot[2] - inset - 4))
             else
                 cell:SetPoint("LEFT", parent, "LEFT", slot[1], 0)
-                cell:SetWidth(slot[2] - 4)
+                cell:SetWidth(math.max(1, slot[2] - 4))
             end
 
             cell:Show()
@@ -1027,7 +1027,11 @@ local function ShowProfilerMenu(row)
             text = BlizzTrackerProfiler:Trans("LID_ADDONPROFILERRELOAD"),
             func = function()
                 if not addonProfiler.IsActive() then addonProfiler.Command("start") end
-                ReloadUI()
+                if C_UI and C_UI.Reload then
+                    C_UI.Reload()
+                elseif ReloadUI then
+                    ReloadUI()
+                end
             end
         })
     end
@@ -1848,9 +1852,10 @@ local function HasModernScrollBar()
 end
 
 local function ScrollToTop()
+    if win == nil then return end
     if win.rowBar then
         win.rowOffset = 0
-    else
+    elseif win.rowScroll and FauxScrollFrame_OnVerticalScroll then
         FauxScrollFrame_OnVerticalScroll(win.rowScroll, 0, ROW_HEIGHT)
     end
 end

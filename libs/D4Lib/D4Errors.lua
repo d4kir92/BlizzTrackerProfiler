@@ -727,6 +727,8 @@ local function CopyInboxEntry(src)
         end
     end
 
+    local locals = type(src.locals) == "string" and src.locals ~= "" and src.locals or nil
+
     return {
         hash = src.hash,
         addon = src.addon,
@@ -736,6 +738,7 @@ local function CopyInboxEntry(src)
         locale = src.locale,
         msg = src.msg,
         stack = src.stack,
+        locals = locals,
         players = src.players or 1,
         totalCount = src.totalCount or 1,
         firstTime = src.firstTime or 0,
@@ -1241,14 +1244,21 @@ function reg.LoadDB()
             end
 
             MergeStoreWinPos(store)
+        end
+    end
+
+    local isDev = reg.IsDeveloperUnlocked()
+    for i = 1, #dbs do
+        local store = dbs[i].D4ERRORS
+        if type(store) == "table" then
             MergeStoreInbox(store)
             MergeStoreDevOther(store)
-            if reg.IsDeveloperUnlocked() then MergeStoreDevArchive(store) end
+            if isDev then MergeStoreDevArchive(store) end
             MergeStoreLocalErrors(store)
         end
     end
 
-    if reg.IsDeveloperUnlocked() then
+    if isDev then
         PruneDevArchive()
         reg.ignoredRaw = {}
         reg.ignoredRawCount = 0
@@ -2499,9 +2509,11 @@ function reg.ClearDevInbox(addonName)
         reg.devOtherRawCount = 0
     elseif addonName then
         for h, entry in pairs(reg.devInbox) do
-            if entry.addon == addonName then
+            if (entry.addon or "Unknown") == addonName then
                 ArchiveDevEntry(entry, false)
                 reg.devInbox[h] = nil
+                reg.sentHashes[h] = nil
+                if reg.byHash[h] ~= nil then reg.byHash[h].sent = false end
             end
         end
     else

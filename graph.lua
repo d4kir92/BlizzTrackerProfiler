@@ -16,6 +16,7 @@ local MAX_DASHES = 240
 local NICE = {1, 2, 2.5, 5, 10}
 local GraphMixin = {}
 local function NiceCeil(value, minimum)
+    if type(value) ~= "number" or value ~= value or value == math.huge then value = minimum end
     value = math.max(value, minimum)
     local pow = 10 ^ math.floor(math.log10(value))
     for _, m in ipairs(NICE) do
@@ -298,17 +299,20 @@ function GraphMixin:DrawSeries(series, startK, n)
             end
         end
 
-        local x = self:TimeToX(bestT)
-        local y = self:ValueToY(best, series.axis)
-        if px then
-            if not dashed or dashCount >= MAX_DASHES then
-                self:DrawSegment(px, py, x, y, thickness, color, dashed and (alpha * 0.65) or alpha)
-            else
-                dashPhase, dashCount = self:DrawDashedSegment(px, py, x, y, thickness, color, alpha, dashPhase, dashCount)
+        if bestT ~= nil then
+            local x = self:TimeToX(bestT)
+            local y = self:ValueToY(best, series.axis)
+            if px then
+                if not dashed or dashCount >= MAX_DASHES then
+                    self:DrawSegment(px, py, x, y, thickness, color, dashed and (alpha * 0.65) or alpha)
+                else
+                    dashPhase, dashCount = self:DrawDashedSegment(px, py, x, y, thickness, color, alpha, dashPhase, dashCount)
+                end
             end
+
+            px, py = x, y
         end
 
-        px, py = x, y
         k = last + 1
     end
 end
@@ -531,13 +535,17 @@ function GraphMixin:UpdateHover(force)
     end
 
     local scale = self.plot:GetEffectiveScale()
-    local cx = GetCursorPosition() / scale - self.plot:GetLeft()
+    local left = self.plot:GetLeft()
+    if scale == nil or scale <= 0 or left == nil then return end
+    local cx = GetCursorPosition() / scale - left
     cx = math.max(0, math.min(self.plotWidth, cx))
     if not force and self.lastCursor == cx then return end
     self.lastCursor = cx
     local k = self:FindSample(self:XToTime(cx))
     local idx = BlizzTrackerProfiler:GetIndex(k)
+    if idx == nil then return end
     local t = BlizzTrackerProfiler.Data.times[idx]
+    if t == nil then return end
     local x = self:TimeToX(t)
     self.cursor:ClearAllPoints()
     self.cursor:SetPoint("TOPLEFT", self.plot, "TOPLEFT", x, 0)

@@ -245,6 +245,8 @@ BlizzTrackerProfiler.Data = {
 
 local MAX_SPIKES = 100
 local MAX_RECENT_PACKETS = 40
+local MAX_OPCODES = 64
+local MAX_SENDERS = 128
 local GC_MIN_DROP_KB = 2048
 local GC_MIN_DROP_RATIO = 0.08
 local DUP_WINDOW = 2.0
@@ -335,7 +337,9 @@ local function EnsureNetPrefix(prefix)
         ["plain"] = string.lower(gsub(gsub(title, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")),
         ["channels"] = {},
         ["opcodes"] = {},
+        ["opcodeCount"] = 0,
         ["senders"] = {},
+        ["senderCount"] = 0,
         ["recent"] = {},
         ["winTx"] = 0,
         ["winRx"] = 0,
@@ -392,14 +396,22 @@ local function RecordNetMessage(isTx, prefix, message, chatType, sender)
     local op = ExtractOpcode(msgStr)
     local opStat = entry.opcodes[op]
     if opStat == nil then
-        opStat = {
-            ["tx"] = 0,
-            ["rx"] = 0,
-            ["bytes"] = 0,
-            ["lastT"] = now,
-        }
+        if (entry.opcodeCount or 0) >= MAX_OPCODES then
+            op = "<other>"
+            opStat = entry.opcodes[op]
+        end
 
-        entry.opcodes[op] = opStat
+        if opStat == nil then
+            opStat = {
+                ["tx"] = 0,
+                ["rx"] = 0,
+                ["bytes"] = 0,
+                ["lastT"] = now,
+            }
+
+            entry.opcodes[op] = opStat
+            entry.opcodeCount = (entry.opcodeCount or 0) + 1
+        end
     end
 
     opStat.bytes = opStat.bytes + bytes
@@ -443,7 +455,12 @@ local function RecordNetMessage(isTx, prefix, message, chatType, sender)
         net.rxTotal = net.rxTotal + 1
         net.rxBytesTotal = net.rxBytesTotal + bytes
         if sender and BlizzTrackerProfiler:CanAccessValue(sender) and type(sender) == "string" and sender ~= "" then
-            entry.senders[sender] = (entry.senders[sender] or 0) + 1
+            if entry.senders[sender] ~= nil then
+                entry.senders[sender] = entry.senders[sender] + 1
+            elseif (entry.senderCount or 0) < MAX_SENDERS then
+                entry.senders[sender] = 1
+                entry.senderCount = (entry.senderCount or 0) + 1
+            end
         end
     end
 
@@ -720,24 +737,20 @@ local function TrimEvents()
     end
 end
 
+local function StepCounterDelta(current, prev)
+    if current == nil then return 0, prev end
+    if prev == nil then return 0, current end
+
+    return math.max(0, current - prev), current
+end
+
 local function UpdateAddonSpike(entry, now, sampleSpikes)
-    local o50 = entry.over50 or 0
-    local o100 = entry.over100 or 0
-    local o500 = entry.over500 or 0
-    if entry.prevOver50 == nil then
-        entry.prevOver50 = o50
-        entry.prevOver100 = o100
-        entry.prevOver500 = o500
-
-        return
-    end
-
-    local d50 = math.max(0, o50 - entry.prevOver50)
-    local d100 = math.max(0, o100 - entry.prevOver100)
-    local d500 = math.max(0, o500 - entry.prevOver500)
-    entry.prevOver50 = o50
-    entry.prevOver100 = o100
-    entry.prevOver500 = o500
+    local d50, next50 = StepCounterDelta(entry.over50, entry.prevOver50)
+    local d100, next100 = StepCounterDelta(entry.over100, entry.prevOver100)
+    local d500, next500 = StepCounterDelta(entry.over500, entry.prevOver500)
+    entry.prevOver50 = next50
+    entry.prevOver100 = next100
+    entry.prevOver500 = next500
     if d50 == 0 and d100 == 0 and d500 == 0 then return end
     local severe = d100 > 0 or d500 > 0
     local detail = d500 > 0 and format("+%d >500ms", d500) or (d100 > 0 and format("+%d >100ms", d100) or format("+%d >50ms", d50))
@@ -1065,7 +1078,8 @@ function BlizzTrackerProfiler:BuildReport()
                 tinsert(opParts, format("%s(%d/%d)", ops[j].op, ops[j].tx, ops[j].rx))
             end
 
-            tinsert(lines, format("  %2d. %-20s %.2f/s (Peak %.2f) | Sent:%d Recv:%d | %.1f KB | Dup:%d | Ops: %s", i, e.name, e.msgRate or 0, e.peakRate or 0, e.txTotal or 0, e.rxTotal or 0, e.totalBytes or 0, e.dupCount or 0, table.concat(opParts, ", ")))
+            local opText = #opParts > 0 and table.concat(opParts, ", ") or "-"
+            tinsert(lines, format("  %2d. %-20s %.2f/s (Peak %.2f) | Sent:%d Recv:%d | %.1f KB | Dup:%d | Ops: %s", i, e.name, e.msgRate or 0, e.peakRate or 0, e.txTotal or 0, e.rxTotal or 0, e.totalBytes or 0, e.dupCount or 0, opText))
         end
     end
 

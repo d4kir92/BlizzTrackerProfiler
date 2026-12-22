@@ -127,23 +127,19 @@ local function AddBorder(frame, color, thickness)
     return edges
 end
 
+local function ResolveButtonPalette(style)
+    if style == "primary" then return PAL.primaryBg, PAL.primaryHover, PAL.primaryBorder end
+    if style == "danger" then return PAL.dangerBg, PAL.dangerHover, PAL.dangerBorder end
+
+    return PAL.btnBg, PAL.btnHover, PAL.btnBorder
+end
+
 local function CreateFlatButton(parent, width, height, text, onClick, style)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(width, height)
     btn.minWidth = width
 
-    local bgCol = PAL.btnBg
-    local hoverCol = PAL.btnHover
-    local borderCol = PAL.btnBorder
-    if style == "primary" then
-        bgCol = PAL.primaryBg
-        hoverCol = PAL.primaryHover
-        borderCol = PAL.primaryBorder
-    elseif style == "danger" then
-        bgCol = PAL.dangerBg
-        hoverCol = PAL.dangerHover
-        borderCol = PAL.dangerBorder
-    end
+    local bgCol, hoverCol, borderCol = ResolveButtonPalette(style)
 
     local bg = btn:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(btn)
@@ -152,6 +148,12 @@ local function CreateFlatButton(parent, width, height, text, onClick, style)
 
     local border = AddBorder(btn, borderCol, 1)
     btn.border = border
+
+    function btn:SetStyle(newStyle)
+        bgCol, hoverCol, borderCol = ResolveButtonPalette(newStyle)
+        SetColor(bg, bgCol)
+        border:SetBorderColor(borderCol)
+    end
 
     local label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("CENTER", btn, "CENTER", 0, 0)
@@ -736,6 +738,13 @@ local function ShowEntryTooltip(owner, entry, isDev)
     local timeStr = reg.FormatEntryTimeRange and reg.FormatEntryTimeRange(entry, true) or nil
     if timeStr then
         GameTooltip:AddLine(T("LID_D4ERR_TIME") .. ": " .. timeStr, 0.72, 0.78, 0.88)
+    end
+
+    if entry.archivedAt and reg.FormatTimestamp then
+        local archStr = reg.FormatTimestamp(entry.archivedAt, true)
+        if archStr then
+            GameTooltip:AddLine(T("LID_D4ERR_ARCHIVE") .. ": " .. archStr, 0.76, 0.72, 0.98)
+        end
     end
 
     GameTooltip:AddLine(tostring(entry.msg or ""), 1, 0.42, 0.42, true)
@@ -1473,6 +1482,7 @@ RefreshDevWindow = function()
             row.metaText:SetText(string.format("|cffc4b5fd%s|r%s  |cff475569/|r  %dx%s  |cff475569/|r  #%s%s", origin, timeTag, countVal, verTag, tostring(entry.hash or "?"), archTag))
             row.restoreBtn:SetText(T("LID_D4ERR_RESTORE"))
             row.restoreBtn:Show()
+            row.ignBtn:SetStyle("danger")
             row.ignBtn:SetText(T("LID_D4ERR_CLEAR"))
             row.copyBtn:ClearAllPoints()
             row.copyBtn:SetPoint("RIGHT", row.restoreBtn, "LEFT", -6, 0)
@@ -1484,6 +1494,7 @@ RefreshDevWindow = function()
             end)
         elseif entry.isOther then
             row.restoreBtn:Hide()
+            row.ignBtn:SetStyle("normal")
             row.ignBtn:SetText(T("LID_D4ERR_IGNORE"))
             row.copyBtn:ClearAllPoints()
             row.copyBtn:SetPoint("RIGHT", row.ignBtn, "LEFT", -6, 0)
@@ -1513,6 +1524,7 @@ RefreshDevWindow = function()
             end)
         else
             row.restoreBtn:Hide()
+            row.ignBtn:SetStyle("normal")
             row.ignBtn:SetText(T("LID_D4ERR_IGNORE"))
             row.copyBtn:ClearAllPoints()
             row.copyBtn:SetPoint("RIGHT", row.ignBtn, "LEFT", -6, 0)
