@@ -126,7 +126,7 @@ local COLUMNS = {
         ["key"] = "txRate",
         ["label"] = "LID_COL_TXRATE",
         ["tooltip"] = "LID_COL_TXRATE_TT",
-        ["width"] = 62,
+        ["width"] = 66,
         ["format"] = "mps",
         ["net"] = true
     },
@@ -134,7 +134,7 @@ local COLUMNS = {
         ["key"] = "rxRate",
         ["label"] = "LID_COL_RXRATE",
         ["tooltip"] = "LID_COL_RXRATE_TT",
-        ["width"] = 62,
+        ["width"] = 66,
         ["format"] = "mps",
         ["net"] = true
     },
@@ -150,7 +150,7 @@ local COLUMNS = {
         ["key"] = "byteRate",
         ["label"] = "LID_COL_BYTERATE",
         ["tooltip"] = "LID_COL_BYTERATE_TT",
-        ["width"] = 76,
+        ["width"] = 74,
         ["format"] = "bps",
         ["net"] = true
     },
@@ -158,7 +158,7 @@ local COLUMNS = {
         ["key"] = "txTotal",
         ["label"] = "LID_COL_TXTOTAL",
         ["tooltip"] = "LID_COL_TXTOTAL_TT",
-        ["width"] = 60,
+        ["width"] = 68,
         ["format"] = "int",
         ["net"] = true
     },
@@ -166,7 +166,7 @@ local COLUMNS = {
         ["key"] = "rxTotal",
         ["label"] = "LID_COL_RXTOTAL",
         ["tooltip"] = "LID_COL_RXTOTAL_TT",
-        ["width"] = 60,
+        ["width"] = 72,
         ["format"] = "int",
         ["net"] = true
     },
@@ -202,6 +202,34 @@ local MODES = {
         ["sort"] = "msgRate"
     }
 }
+
+local NETDIRS = {
+    ["ALL"] = {
+        ["next"] = "TX",
+        ["label"] = "LID_NETDIR_ALL",
+        ["axis"] = "LID_AXISNET"
+    },
+    ["TX"] = {
+        ["next"] = "RX",
+        ["label"] = "LID_NETDIR_TX",
+        ["axis"] = "LID_COL_TXRATE"
+    },
+    ["RX"] = {
+        ["next"] = "ALL",
+        ["label"] = "LID_NETDIR_RX",
+        ["axis"] = "LID_COL_RXRATE"
+    }
+}
+
+local function CurrentNetDir()
+    local dir = BlizzTrackerProfiler:Get("NETDIR")
+    if NETDIRS[dir] == nil then
+        dir = "ALL"
+        BlizzTrackerProfiler:Set("NETDIR", dir)
+    end
+
+    return dir
+end
 
 local function ColumnShown(column, mode)
     if column.key == "name" then return true end
@@ -909,20 +937,23 @@ local function UpdateGraph()
         ["minimum"] = 64
     }
 
+    local netDir = isNet and CurrentNetDir() or "ALL"
     local netAxis = {
-        ["title"] = BlizzTrackerProfiler:Trans("LID_AXISNET"),
+        ["title"] = BlizzTrackerProfiler:Trans(NETDIRS[netDir].axis),
         ["format"] = FormatMps,
         ["minimum"] = 1
     }
 
     local axes = isNet and {netAxis} or (both and {cpuAxis, memAxis} or {mode == "CPU" and cpuAxis or memAxis})
     local series = {}
-    local function AddSeries(key, label, color, cpuValues, memValues, off)
+    local function AddSeries(key, label, color, cpuValues, memValues, off, txValues, rxValues)
         local main = {
             ["key"] = key,
             ["label"] = label,
             ["color"] = color,
             ["values"] = mode == "MEM" and memValues or cpuValues,
+            ["txValues"] = txValues,
+            ["rxValues"] = rxValues,
             ["off"] = off
         }
 
@@ -950,10 +981,14 @@ local function UpdateGraph()
     local legend
     local graphed = GetGraphed(mode)
     if isNet then
-        legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTALNET"), TOTAL_COLOR, data.net.totalRate, data.net.totalBytesRate, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
+        local totalVals = netDir == "TX" and data.net.totalTxRate or (netDir == "RX" and data.net.totalRxRate or data.net.totalRate)
+        legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTALNET"), TOTAL_COLOR, totalVals, data.net.totalBytesRate, not BlizzTrackerProfiler:Get("SHOWTOTAL"), data.net.totalTxRate, data.net.totalRxRate)}
         for prefix, idx in pairs(graphed) do
             local entry = data.net.prefixes[prefix]
-            if entry then tinsert(legend, AddSeries(prefix, entry.title, PaletteColor(idx), entry.hNet, entry.hNetBytes, false)) end
+            if entry then
+                local vals = netDir == "TX" and entry.hNetTx or (netDir == "RX" and entry.hNetRx or entry.hNet)
+                tinsert(legend, AddSeries(prefix, entry.title, PaletteColor(idx), vals, entry.hNetBytes, false, entry.hNetTx, entry.hNetRx))
+            end
         end
     else
         legend = {AddSeries(TOTAL_KEY, BlizzTrackerProfiler:Trans("LID_TOTAL"), TOTAL_COLOR, data.totalCpu, data.totalMem, not BlizzTrackerProfiler:Get("SHOWTOTAL"))}
@@ -988,6 +1023,13 @@ function BlizzTrackerProfiler:RefreshWindow()
     UpdateGraph()
     win.pause:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler.Data.paused and "LID_RESUME" or "LID_PAUSE"))
     win.mode:SetText(BlizzTrackerProfiler:Trans(MODES[CurrentMode()].label))
+    local isNet = CurrentMode() == "NET"
+    if win.netDir then
+        win.netDir:SetShown(isNet)
+        if isNet then win.netDir:SetText(BlizzTrackerProfiler:Trans(NETDIRS[CurrentNetDir()].label)) end
+        win.total:ClearAllPoints()
+        win.total:SetPoint("LEFT", isNet and win.netDir or win.mode, "RIGHT", 4, 0)
+    end
     win.total:SetText(BlizzTrackerProfiler:Trans(BlizzTrackerProfiler:Get("SHOWTOTAL") and "LID_HIDETOTAL" or "LID_SHOWTOTAL"))
 end
 
@@ -1234,7 +1276,7 @@ function BlizzTrackerProfiler:InitWindow()
         ["pTab"] = {"CENTER"},
         ["width"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWWIDTH", DEFAULT_WIDTH),
         ["height"] = BlizzTrackerProfiler:GV(BTPTAB, "WINDOWHEIGHT", DEFAULT_HEIGHT),
-        ["minWidth"] = 800,
+        ["minWidth"] = 840,
         ["minHeight"] = 420,
         ["onResize"] = function(width, height)
             BlizzTrackerProfiler:SV(BTPTAB, "WINDOWWIDTH", width)
@@ -1255,11 +1297,11 @@ function BlizzTrackerProfiler:InitWindow()
     win.body = CreateFrame("Frame", nil, win)
     win.body:SetPoint("TOPLEFT", win, "TOPLEFT", (win.leftInset or 4) + 6, -30)
     win.body:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 28)
-    win.pause = AddToolbarButton("LID_PAUSE", 84, nil, function() BlizzTrackerProfiler:SetPaused(not BlizzTrackerProfiler.Data.paused) end)
-    win.clear = AddToolbarButton("LID_CLEAR", 84, win.pause, function() BlizzTrackerProfiler:ClearHistory() end)
+    win.pause = AddToolbarButton("LID_PAUSE", 74, nil, function() BlizzTrackerProfiler:SetPaused(not BlizzTrackerProfiler.Data.paused) end)
+    win.clear = AddToolbarButton("LID_CLEAR", 70, win.pause, function() BlizzTrackerProfiler:ClearHistory() end)
     win.mode = AddToolbarButton(
         "LID_MODECPU",
-        112,
+        104,
         win.clear,
         function()
             BlizzTrackerProfiler:Set("MODE", MODES[CurrentMode()].next)
@@ -1267,9 +1309,20 @@ function BlizzTrackerProfiler:InitWindow()
         end
     )
 
+    win.netDir = AddToolbarButton(
+        "LID_NETDIR_ALL",
+        100,
+        win.mode,
+        function()
+            BlizzTrackerProfiler:Set("NETDIR", NETDIRS[CurrentNetDir()].next)
+            BlizzTrackerProfiler:RefreshWindow()
+        end
+    )
+    win.netDir:Hide()
+
     win.total = AddToolbarButton(
         "LID_HIDETOTAL",
-        116,
+        102,
         win.mode,
         function()
             BlizzTrackerProfiler:Set("SHOWTOTAL", not BlizzTrackerProfiler:Get("SHOWTOTAL"))
@@ -1279,7 +1332,7 @@ function BlizzTrackerProfiler:InitWindow()
 
     win.reset = AddToolbarButton(
         "LID_CLEARGRAPH",
-        116,
+        102,
         win.total,
         function()
             BTPTAB[CurrentMode() == "NET" and "GRAPHED_NET" or "GRAPHED"] = {}
@@ -1287,7 +1340,7 @@ function BlizzTrackerProfiler:InitWindow()
         end
     )
 
-    win.settings = AddToolbarButton("LID_SETTINGS", 96, win.reset, function() BlizzTrackerProfiler:ToggleSettings() end)
+    win.settings = AddToolbarButton("LID_SETTINGS", 84, win.reset, function() BlizzTrackerProfiler:ToggleSettings() end)
     win.search = CreateSearch()
     win.runtime = win.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.runtime:SetPoint("LEFT", win.settings, "RIGHT", 8, 0)

@@ -421,7 +421,19 @@ function GraphMixin:UpdateHover(force)
             lastAxis = axis
         end
 
-        GameTooltip:AddDoubleLine(s.label, self.axes[axis].format(s.values[idx] or 0), s.color[1], s.color[2], s.color[3], 1, 1, 1)
+        local val = self.axes[axis].format(s.values[idx] or 0)
+        if s.txValues and s.rxValues then
+            val = format(
+                "%s  |cff999999(%s: %s, %s: %s)|r",
+                val,
+                BlizzTrackerProfiler:Trans("LID_COL_TXTOTAL"),
+                self.axes[axis].format(s.txValues[idx] or 0),
+                BlizzTrackerProfiler:Trans("LID_COL_RXTOTAL"),
+                self.axes[axis].format(s.rxValues[idx] or 0)
+            )
+        end
+
+        GameTooltip:AddDoubleLine(s.label, val, s.color[1], s.color[2], s.color[3], 1, 1, 1)
     end
 
     local range = (self.tMax - self.tMin) / math.max(1, self.plotWidth) * 6

@@ -17,6 +17,7 @@ BlizzTrackerProfiler.Defaults = {
     ["BACKGROUND"] = true,
     ["GRAPHHEIGHT"] = 180,
     ["MODE"] = "CPU",
+    ["NETDIR"] = "ALL",
     ["SORTKEY"] = "cpu",
     ["SORTASC"] = false,
     ["SHOWTOTAL"] = true,
@@ -99,6 +100,8 @@ BlizzTrackerProfiler.Data = {
         ["prefixes"] = {},
         ["order"] = {},
         ["totalRate"] = {},
+        ["totalTxRate"] = {},
+        ["totalRxRate"] = {},
         ["totalBytesRate"] = {},
         ["winTx"] = 0,
         ["winRx"] = 0,
@@ -163,6 +166,8 @@ local function EnsureNetPrefix(prefix)
         ["totalMsgs"] = 0,
         ["totalBytes"] = 0,
         ["hNet"] = {},
+        ["hNetTx"] = {},
+        ["hNetRx"] = {},
         ["hNetBytes"] = {},
     }
 
@@ -342,6 +347,8 @@ function BlizzTrackerProfiler:ClearHistory()
     net.prefixes = {}
     net.order = {}
     net.totalRate = {}
+    net.totalTxRate = {}
+    net.totalRxRate = {}
     net.totalBytesRate = {}
     net.winTx = 0
     net.winRx = 0
@@ -465,6 +472,8 @@ function BlizzTrackerProfiler:Sample()
         entry.totalBytes = (entry.txBytesTotal + entry.rxBytesTotal) / 1024
         if entry.msgRate > entry.peakRate then entry.peakRate = entry.msgRate end
         entry.hNet[idx] = entry.msgRate
+        entry.hNetTx[idx] = entry.txRate
+        entry.hNetRx[idx] = entry.rxRate
         entry.hNetBytes[idx] = entry.byteRate
         entry.winTx = 0
         entry.winRx = 0
@@ -477,6 +486,8 @@ function BlizzTrackerProfiler:Sample()
     net.msgRate = (net.winTx + net.winRx) / netDt
     net.byteRate = (net.winTxBytes + net.winRxBytes) / netDt
     net.totalRate[idx] = net.msgRate
+    net.totalTxRate[idx] = net.txRate
+    net.totalRxRate[idx] = net.rxRate
     net.totalBytesRate[idx] = net.byteRate
     net.winTx = 0
     net.winRx = 0
