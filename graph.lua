@@ -237,7 +237,7 @@ end
 function GraphMixin:DrawSegment(x1, y1, x2, y2, thickness, color, alpha)
     local line = self:Acquire("lines", NewLine)
     line:SetThickness(thickness)
-    line:SetColorTexture(color[1], color[2], color[3], alpha)
+    SetColor(line, color[1], color[2], color[3], alpha)
     line:SetStartPoint("BOTTOMLEFT", self.plot, x1, y1)
     line:SetEndPoint("BOTTOMLEFT", self.plot, x2, y2)
 end

@@ -371,9 +371,17 @@ local function EnsureNetPrefix(prefix)
     return entry
 end
 
+local function IsRecordingActive()
+    local data = BlizzTrackerProfiler.Data
+    if data.paused then return false end
+    if not BlizzTrackerProfiler:Get("BACKGROUND") and not BlizzTrackerProfiler:IsWindowShown() then return false end
+
+    return true
+end
+
 local function RecordNetMessage(isTx, prefix, message, chatType, sender)
     local data = BlizzTrackerProfiler.Data
-    if data.paused then return end
+    if not IsRecordingActive() then return end
     if not BlizzTrackerProfiler:CanAccessValues(prefix, message, chatType) then return end
     if type(prefix) ~= "string" or prefix == "" then return end
     local msgStr = type(message) == "string" and message or ""
@@ -669,6 +677,7 @@ function BlizzTrackerProfiler:ClearHistory()
     net.byteRate = 0
     net.lastSample = 0
 
+    if BlizzTrackerProfiler.OnHistoryCleared then BlizzTrackerProfiler:OnHistoryCleared() end
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
 
@@ -683,7 +692,7 @@ function BlizzTrackerProfiler:ApplyEventMonitor()
     if eventStormFrame == nil then
         eventStormFrame = CreateFrame("Frame")
         eventStormFrame:SetScript("OnEvent", function(_, ev)
-            if BlizzTrackerProfiler.Data.paused then return end
+            if not IsRecordingActive() then return end
             local es = BlizzTrackerProfiler.Data.eventStorm
             if es.totals[ev] == nil then tinsert(es.order, ev) end
             es.counts[ev] = (es.counts[ev] or 0) + 1
@@ -693,8 +702,11 @@ function BlizzTrackerProfiler:ApplyEventMonitor()
 
     if BlizzTrackerProfiler:Get("EVENTMONITOR") then
         eventStormFrame:RegisterAllEvents()
+        BlizzTrackerProfiler.Data.eventStorm.lastSample = GetTime()
     else
         eventStormFrame:UnregisterAllEvents()
+        wipe(BlizzTrackerProfiler.Data.eventStorm.counts)
+        wipe(BlizzTrackerProfiler.Data.eventStorm.rates)
     end
 end
 
@@ -753,10 +765,29 @@ local function UpdateAddonSpike(entry, now, sampleSpikes)
     end
 end
 
+local function UpdateAddonMemory(entry, memDelta, now)
+    local mem = AddonMemory(entry.name)
+    if mem == nil then return end
+    local grew = false
+    if entry.mem and memDelta > 0 and memDelta < 120 then
+        local diff = mem - entry.mem
+        if diff >= 0 then
+            grew = diff > 0
+            local rate = diff / memDelta
+            entry.memRate = entry.memRate and (entry.memRate * 0.5 + rate * 0.5) or rate
+        end
+    end
+
+    entry.mem = mem
+    if entry.memPeak == nil or mem > entry.memPeak then entry.memPeak = mem end
+    if grew and not entry.tool and (entry.memRate or 0) >= 200 and CanLogCooldown("RAM:" .. entry.name, now) then
+        PushSpike("RAM", entry.name, entry.title, entry.memRate, format("%.0f KB/s", entry.memRate), entry.memRate >= 500)
+    end
+end
+
 function BlizzTrackerProfiler:Sample()
     local data = BlizzTrackerProfiler.Data
-    if data.paused then return end
-    if not BlizzTrackerProfiler:Get("BACKGROUND") and not BlizzTrackerProfiler:IsWindowShown() then return end
+    if not IsRecordingActive() then return end
     local now = GetTime()
     local doMem = UpdateAddOnMemoryUsage ~= nil and now - data.lastMem >= BlizzTrackerProfiler:Get("MEMINTERVAL")
     local memDelta = now - data.lastMem
@@ -797,28 +828,7 @@ function BlizzTrackerProfiler:Sample()
             if entry.tool then toolCpu = toolCpu + (entry.cpu or 0) end
         end
 
-        if doMem then
-            local mem = AddonMemory(name)
-            if mem then
-                if entry.mem and memDelta > 0 and memDelta < 120 then
-                    local diff = mem - entry.mem
-                    if diff >= 0 then
-                        local rate = diff / memDelta
-                        if entry.memRate then
-                            entry.memRate = entry.memRate * 0.5 + rate * 0.5
-                        else
-                            entry.memRate = rate
-                        end
-                    end
-                end
-
-                entry.mem = mem
-                if entry.memPeak == nil or mem > entry.memPeak then entry.memPeak = mem end
-                if not entry.tool and (entry.memRate or 0) >= 200 and CanLogCooldown("RAM:" .. name, now) then
-                    PushSpike("RAM", name, entry.title, entry.memRate, format("%.0f KB/s", entry.memRate), entry.memRate >= 500)
-                end
-            end
-        end
+        if doMem then UpdateAddonMemory(entry, memDelta, now) end
 
         entry.hCpu[idx] = entry.cpu or 0
         entry.hMem[idx] = entry.mem or 0
@@ -921,7 +931,16 @@ function BlizzTrackerProfiler:RestartTicker()
 end
 
 function BlizzTrackerProfiler:SetPaused(paused)
-    BlizzTrackerProfiler.Data.paused = paused
+    local data = BlizzTrackerProfiler.Data
+    local wasPaused = data.paused == true
+    data.paused = paused == true
+    if wasPaused and not data.paused then
+        local now = GetTime()
+        data.lastMem = now
+        data.net.lastSample = now
+        data.eventStorm.lastSample = now
+    end
+
     if BlizzTrackerProfiler.OnDataChanged then BlizzTrackerProfiler:OnDataChanged() end
 end
 
@@ -929,7 +948,8 @@ function BlizzTrackerProfiler:AddEvent(kind, text)
     local info = BlizzTrackerProfiler.EventKinds[kind]
     if info == nil then return end
     if not BlizzTrackerProfiler:Get("MK_" .. info.group) then return end
-    if BlizzTrackerProfiler.Data.paused then return end
+    if kind ~= "MANUAL" and not IsRecordingActive() then return end
+    if kind == "MANUAL" and BlizzTrackerProfiler.Data.paused then return end
     tinsert(
         BlizzTrackerProfiler.Data.events,
         {
@@ -948,6 +968,8 @@ function BlizzTrackerProfiler:GetEventText(event)
 end
 
 function BlizzTrackerProfiler:FormatClock(t)
+    if t == nil then return "" end
+
     return date("%H:%M:%S", time() - math.floor(GetTime() - t + 0.5))
 end
 

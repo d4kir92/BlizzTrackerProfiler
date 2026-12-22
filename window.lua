@@ -1459,19 +1459,24 @@ local function UpdateNetInspector()
     if win == nil or win.netInspector == nil then return end
     local show = CurrentMode() == "NET" and win.inspectedPrefix ~= nil
     local entry = show and BlizzTrackerProfiler.Data.net.prefixes[win.inspectedPrefix] or nil
-    if entry == nil then
-        win.netInspector:Hide()
+    local wantOpen = entry ~= nil
+    if win.netInspectorOpen ~= wantOpen then
+        win.netInspectorOpen = wantOpen
+        win.applyingLayout = true
         win.table:ClearAllPoints()
         win.table:SetPoint("TOPLEFT", win.tableTopBar, "BOTTOMLEFT", 0, 0)
-        win.table:SetPoint("BOTTOMRIGHT", win.tableCard, "BOTTOMRIGHT", -1, 1)
+        if wantOpen then
+            win.netInspector:Show()
+            win.table:SetPoint("BOTTOMRIGHT", win.netInspector, "TOPRIGHT", 0, 1)
+        else
+            win.netInspector:Hide()
+            win.table:SetPoint("BOTTOMRIGHT", win.tableCard, "BOTTOMRIGHT", -1, 1)
+        end
 
-        return
+        win.applyingLayout = false
     end
 
-    win.netInspector:Show()
-    win.table:ClearAllPoints()
-    win.table:SetPoint("TOPLEFT", win.tableTopBar, "BOTTOMLEFT", 0, 0)
-    win.table:SetPoint("BOTTOMRIGHT", win.netInspector, "TOPRIGHT", 0, 1)
+    if not wantOpen then return end
     local title = BlizzTrackerProfiler:Trans("LID_INSPECT_TITLE", nil, entry.title)
     if (entry.dupCount or 0) > 0 then title = title .. format("   |cffff9030%s: %d|r", BlizzTrackerProfiler:Trans("LID_SPIKE_DUP"), entry.dupCount) end
     if (entry.emptySys or 0) > 0 then title = title .. format("   |cffffd166%s: %d|r", BlizzTrackerProfiler:Trans("LID_NET_EMPTYSYS"), entry.emptySys) end
@@ -1545,9 +1550,10 @@ local function UpdateSpikesPanel()
     local spikes = data.spikes
     win.spikesTitle:SetText(BlizzTrackerProfiler:Trans("LID_SPIKES_TITLE", nil, #spikes))
     win.spikesEmpty:SetShown(#spikes == 0)
+    local maxSpikeVisible = math.min(MAX_SPIKE_ROWS, math.max(1, math.floor(((win.spikesCard:GetHeight() or 220) - TABLE_TOP_HEIGHT - 6) / SPIKE_ROW_HEIGHT)))
     for i = 1, MAX_SPIKE_ROWS do
         local row = win.spikeRows[i]
-        local s = spikes[i]
+        local s = i <= maxSpikeVisible and spikes[i] or nil
         if s then
             row.spike = s
             row.timeText:SetText(BlizzTrackerProfiler:FormatClock(s.t))
@@ -1582,9 +1588,10 @@ local function UpdateSpikesPanel()
 
     win.eventEmpty:SetText(BlizzTrackerProfiler:Trans(monOn and "LID_EVENTMON_NONE" or "LID_EVENTMON_OFF"))
     win.eventEmpty:SetShown(#evs == 0)
+    local maxEventVisible = math.min(MAX_EVENT_ROWS, math.max(1, math.floor(((win.eventCard:GetHeight() or 150) - TABLE_TOP_HEIGHT - 6) / SPIKE_ROW_HEIGHT)))
     for i = 1, MAX_EVENT_ROWS do
         local row = win.eventRows[i]
-        local e = evs[i]
+        local e = i <= maxEventVisible and evs[i] or nil
         if e then
             row.nameText:SetText(e.ev)
             row.rateText:SetText(format("%.1f/s", e.rate))
@@ -1726,6 +1733,10 @@ function BlizzTrackerProfiler:RefreshWindow()
     UpdateGraph()
 end
 
+function BlizzTrackerProfiler:OnHistoryCleared()
+    if win then win.inspectedPrefix = nil end
+end
+
 function BlizzTrackerProfiler:OnDataChanged()
     if win and win.resizing then
         win.dataDirtyDuringResize = true
@@ -1777,9 +1788,11 @@ local function UpdateTableForResize()
         for i = 1, visible do
             local row = win.rows[i]
             if row and row.entry and not row.entry.separator then
-                PlaceCells(row, row.cells, widths, SWATCH + 6)
+                local inset = (row.profBtn and row.profBtn:IsShown()) and (SWATCH + 28) or (SWATCH + 6)
+                PlaceCells(row, row.cells, widths, inset)
                 row.layoutMode = mode
                 row.layoutWidth = tableWidth
+                row.layoutInset = inset
             end
         end
     end
@@ -2178,22 +2191,48 @@ function BlizzTrackerProfiler:ApplyWindowDesign()
             SetColorTable(win.spikesHeadBg, palette.header)
             SetColorTable(win.spikesHeadLine, palette.divider)
             win.spikesTitle:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+            win.spikesHint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+            win.spikesEmpty:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
             SetColorTable(win.eventCardBg, palette.panel)
             PaintBorderEdges(win.eventCardBorder, palette.border, true)
             SetColorTable(win.eventHeadBg, palette.header)
             SetColorTable(win.eventHeadLine, palette.divider)
             win.eventTitle:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+            win.eventEmpty:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+            for _, r in ipairs(win.spikeRows or {}) do
+                SetColorTable(r.hover, palette.rowHover)
+            end
         else
             SetColor(win.spikesCardBg, 0, 0, 0, 0.35)
             PaintBorderEdges(win.spikesCardBorder, {1, 1, 1, 0.12}, true)
             SetColor(win.spikesHeadBg, 0, 0, 0, 0.25)
             SetColor(win.spikesHeadLine, 1, 1, 1, 0.1)
             win.spikesTitle:SetTextColor(1, 0.82, 0, 1)
+            win.spikesHint:SetTextColor(0.65, 0.65, 0.65, 1)
+            win.spikesEmpty:SetTextColor(0.55, 0.55, 0.55, 1)
             SetColor(win.eventCardBg, 0, 0, 0, 0.35)
             PaintBorderEdges(win.eventCardBorder, {1, 1, 1, 0.12}, true)
             SetColor(win.eventHeadBg, 0, 0, 0, 0.25)
             SetColor(win.eventHeadLine, 1, 1, 1, 0.1)
             win.eventTitle:SetTextColor(1, 0.82, 0, 1)
+            win.eventEmpty:SetTextColor(0.55, 0.55, 0.55, 1)
+            for _, r in ipairs(win.spikeRows or {}) do
+                SetColor(r.hover, 1, 1, 1, 0.08)
+            end
+        end
+    end
+
+    if reportPopup then
+        if modern then
+            SetColorTable(reportPopup.bg, palette.window)
+            PaintBorderEdges(reportPopup.edges, palette.accent, true)
+            reportPopup.title:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+            reportPopup.hint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
+        else
+            SetColor(reportPopup.bg, 0.05, 0.05, 0.07, 0.96)
+            PaintBorderEdges(reportPopup.edges, {1, 0.82, 0, 0.55}, true)
+            reportPopup.title:SetTextColor(1, 0.82, 0, 1)
+            reportPopup.hint:SetTextColor(0.6, 0.6, 0.6, 1)
         end
     end
 
@@ -2230,10 +2269,7 @@ local function CreateNetInspector()
     panel.close:SetWidth(22)
     panel.close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -3)
 
-    local function MakeCol(xFrac, wFrac, headKey)
-        local col = CreateFrame("Frame", nil, panel)
-        col:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -24)
-        col:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 6)
+    local function MakeCol(headKey)
         local head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         head:SetJustifyH("LEFT")
         head:SetText(BlizzTrackerProfiler:Trans(headKey))
@@ -2241,12 +2277,13 @@ local function CreateNetInspector()
         body:SetJustifyH("LEFT")
         body:SetJustifyV("TOP")
         body:SetWordWrap(false)
-        return col, head, body, xFrac, wFrac
+
+        return head, body
     end
 
-    local _, h1, b1 = MakeCol(0, 0.3, "LID_INSPECT_OPCODES")
-    local _, h2, b2 = MakeCol(0.32, 0.28, "LID_INSPECT_CHANNELS")
-    local _, h3, b3 = MakeCol(0.62, 0.38, "LID_INSPECT_RECENT")
+    local h1, b1 = MakeCol("LID_INSPECT_OPCODES")
+    local h2, b2 = MakeCol("LID_INSPECT_CHANNELS")
+    local h3, b3 = MakeCol("LID_INSPECT_RECENT")
     panel.col1Head, panel.col1Body = h1, b1
     panel.col2Head, panel.col2Body = h2, b2
     panel.col3Head, panel.col3Body = h3, b3
@@ -2291,7 +2328,8 @@ local function CreateSpikesPanel()
     local spikeCard = CreateFrame("Frame", nil, panel)
     spikeCard:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
     spikeCard:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-    spikeCard:SetHeight(290)
+    spikeCard:SetHeight(240)
+    if spikeCard.SetClipsChildren then spikeCard:SetClipsChildren(true) end
     win.spikesCard = spikeCard
     win.spikesCardBg = spikeCard:CreateTexture(nil, "BACKGROUND")
     win.spikesCardBg:SetAllPoints(spikeCard)
@@ -2309,9 +2347,9 @@ local function CreateSpikesPanel()
     win.spikesHeadLine:SetPoint("BOTTOMRIGHT", sHead, "BOTTOMRIGHT", 0, 0)
     win.spikesTitle = sHead:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     win.spikesTitle:SetPoint("LEFT", sHead, "LEFT", 8, 0)
-    local sHint = sHead:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    sHint:SetPoint("RIGHT", sHead, "RIGHT", -8, 0)
-    sHint:SetText(BlizzTrackerProfiler:Trans("LID_SPIKES_HINT"))
+    win.spikesHint = sHead:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.spikesHint:SetPoint("RIGHT", sHead, "RIGHT", -8, 0)
+    win.spikesHint:SetText(BlizzTrackerProfiler:Trans("LID_SPIKES_HINT"))
 
     win.spikesEmpty = spikeCard:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     win.spikesEmpty:SetPoint("CENTER", spikeCard, "CENTER", 0, -10)
@@ -2380,6 +2418,7 @@ local function CreateSpikesPanel()
     local eventCard = CreateFrame("Frame", nil, panel)
     eventCard:SetPoint("TOPLEFT", spikeCard, "BOTTOMLEFT", 0, -GAP)
     eventCard:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+    if eventCard.SetClipsChildren then eventCard:SetClipsChildren(true) end
     win.eventCard = eventCard
     win.eventCardBg = eventCard:CreateTexture(nil, "BACKGROUND")
     win.eventCardBg:SetAllPoints(eventCard)
@@ -2443,6 +2482,7 @@ local function CreateSpikesPanel()
     panel:SetScript("OnSizeChanged", function(sel)
         local h = sel:GetHeight() or 400
         spikeCard:SetHeight(math.max(150, math.floor(h * 0.56)))
+        UpdateSpikesPanel()
     end)
 end
 
@@ -2466,36 +2506,46 @@ function BlizzTrackerProfiler:ShowReportPopup()
         pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -10)
         pop.title:SetText(BlizzTrackerProfiler:Trans("LID_REPORT_TITLE"))
         pop.hint = pop:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        pop.hint:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -36, -12)
+        pop.hint:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -14, -12)
         pop.hint:SetText(BlizzTrackerProfiler:Trans("LID_REPORT_HINT"))
 
         local scroll = CreateFrame("ScrollFrame", "BlizzTrackerProfilerReportScroll", pop, BlizzTrackerProfiler:CheckTemplates("UIPanelScrollFrameTemplate") and "UIPanelScrollFrameTemplate" or nil)
         scroll:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -32)
         scroll:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -32, 40)
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(sel, delta)
+            local cur = sel.GetVerticalScroll and sel:GetVerticalScroll() or 0
+            local maxScroll = sel.GetVerticalScrollRange and sel:GetVerticalScrollRange() or 0
+            local nextScroll = math.max(0, math.min(maxScroll, cur - delta * 36))
+            if sel.SetVerticalScroll then sel:SetVerticalScroll(nextScroll) end
+        end)
+
         local box = CreateFrame("EditBox", "BlizzTrackerProfilerReportBox", scroll)
         box:SetMultiLine(true)
         box:SetAutoFocus(false)
         box:SetFontObject("ChatFontNormal")
         box:SetWidth(580)
         box:SetScript("OnEscapePressed", function() pop:Hide() end)
+        box:SetScript("OnTextChanged", function()
+            if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect() end
+        end)
+
         scroll:SetScrollChild(box)
+        pop.scroll = scroll
         pop.box = box
 
-        local refreshBtn = BlizzTrackerProfiler:CreateButton(nil, pop)
-        refreshBtn:SetSize(96, 22)
-        refreshBtn:SetPoint("BOTTOMLEFT", pop, "BOTTOMLEFT", 12, 10)
-        refreshBtn:SetText(BlizzTrackerProfiler:Trans("LID_REPORT_REFRESH"))
-        refreshBtn:SetScript("OnClick", function()
+        local refreshBtn = CreateStyledButton(pop, 22, 92, "LID_REPORT_REFRESH", nil, function()
             box:SetText(BlizzTrackerProfiler:BuildReport())
+            if scroll.SetVerticalScroll then scroll:SetVerticalScroll(0) end
             box:SetFocus()
             box:HighlightText()
         end)
+        refreshBtn:SetPoint("BOTTOMLEFT", pop, "BOTTOMLEFT", 12, 10)
 
-        local closeBtn = BlizzTrackerProfiler:CreateButton(nil, pop)
-        closeBtn:SetSize(84, 22)
-        closeBtn:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -12, 10)
+        local closeBtn = CreateStyledButton(pop, 22, 80, nil, nil, function() pop:Hide() end)
         closeBtn:SetText(CLOSE or "Close")
-        closeBtn:SetScript("OnClick", function() pop:Hide() end)
+        FitButtonWidth(closeBtn, 80, 18)
+        closeBtn:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -12, 10)
 
         if not BlizzTrackerProfiler:IsGamepadUI() and UISpecialFrames and not tContains(UISpecialFrames, "BlizzTrackerProfilerReportPopup") then
             tinsert(UISpecialFrames, "BlizzTrackerProfilerReportPopup")
@@ -2508,12 +2558,17 @@ function BlizzTrackerProfiler:ShowReportPopup()
     if palette then
         SetColorTable(reportPopup.bg, palette.window)
         PaintBorderEdges(reportPopup.edges, palette.accent, true)
+        reportPopup.title:SetTextColor(palette.title[1], palette.title[2], palette.title[3], 1)
+        reportPopup.hint:SetTextColor(palette.muted[1], palette.muted[2], palette.muted[3], 1)
     else
         SetColor(reportPopup.bg, 0.05, 0.05, 0.07, 0.96)
         PaintBorderEdges(reportPopup.edges, {1, 0.82, 0, 0.55}, true)
+        reportPopup.title:SetTextColor(1, 0.82, 0, 1)
+        reportPopup.hint:SetTextColor(0.6, 0.6, 0.6, 1)
     end
 
     reportPopup.box:SetText(BlizzTrackerProfiler:BuildReport())
+    if reportPopup.scroll and reportPopup.scroll.SetVerticalScroll then reportPopup.scroll:SetVerticalScroll(0) end
     reportPopup:Show()
     reportPopup:Raise()
     reportPopup.box:SetFocus()
