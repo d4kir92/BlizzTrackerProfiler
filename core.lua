@@ -561,6 +561,7 @@ end
 function BlizzTrackerProfiler:SetDesign(value, fromShared)
     if value ~= "forever" and BlizzTrackerProfiler.DesignPalettes[value] == nil then value = "modern" end
     BlizzTrackerProfiler:Set("DESIGN", value)
+    if BlizzTrackerProfiler.SetUIDesign then BlizzTrackerProfiler:SetUIDesign(value) end
     if BlizzTrackerProfiler.ApplyWindowDesign then BlizzTrackerProfiler:ApplyWindowDesign() end
     if BlizzTrackerProfiler.SyncDesignControl then BlizzTrackerProfiler:SyncDesignControl(value) end
     if not fromShared and BlizzTrackerProfiler.SetSharedSetting then BlizzTrackerProfiler:SetSharedSetting("DESIGN", value) end
